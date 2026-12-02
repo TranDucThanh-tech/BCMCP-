@@ -1,118 +1,175 @@
+"""Tính mật độ (density), số thành phần liên thông và một số thống kê cơ bản cho các đồ thị trong dataset.
+
+Ví dụ:
+    python main.py --data data/
+    python main.py --data data/*.col --csv density.csv
+"""
 import argparse
-import time
+import csv
+import glob
+import os
+import re
+import sys
+
+# Thêm thư mục gốc dự án (chứa src/) vào sys.path. File này nằm ở <root>/src/.
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
 from src.data_reader.graph_reader import GraphReader
 
-import src.encoders.bcm_problem                       # noqa: F401  (đăng ký encoder)
-from src.solvers import SolverFamilyFactory  
+
+def natural_key(path):
+    name = os.path.basename(path).lower()
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)]
 
 
-
-# ------------------------------------------------------------------ tiện ích
-def timed(func, *args, **kwargs):
-    """Chạy func, trả về (kết quả, CPU time, wall time) tính bằng giây."""
-    cpu0, wall0 = time.process_time(), time.perf_counter()
-    result = func(*args, **kwargs)
-    return result, time.process_time() - cpu0, time.perf_counter() - wall0
-
-
-def lower_bound(graph) -> int:
-    lb = max(v.weight for v in graph.get_vertices())
-    for e in graph.get_edges():
-        lb = max(lb, e.u.weight + e.v.weight + e.weight)
-    return lb
-
-
-def greedy_ub(graph) -> int:
-    """UB hợp lệ: đặt từng đỉnh vào vị trí đầu tiên không xung đột."""
-    adj = {v.id: [] for v in graph.get_vertices()}
-    for e in graph.get_edges():
-        adj[e.u.id].append((e.v, e.weight))
-        adj[e.v.id].append((e.u, e.weight))
-
-    ends = {}
-    for v in sorted(graph.get_vertices(), key=lambda x: -len(adj[x.id])):
-        start = 1
-        while True:
-            end = start + v.weight - 1
-            if all(
-                u.id not in ends
-                or start - ends[u.id] > w                      # v nằm sau u
-                or ends[u.id] - u.weight + 1 - end > w         # v nằm trước u
-                for u, w in adj[v.id]
-            ):
-                ends[v.id] = end
+def expand_paths(patterns):
+    files = []
+    for pat in patterns:
+        candidates = [pat] if os.path.isabs(pat) else [pat, os.path.join(ROOT, pat)]
+        found = []
+        for cand in candidates:
+            if os.path.isdir(cand):
+                found = glob.glob(os.path.join(cand, "*.col")) + glob.glob(os.path.join(cand, "*.txt"))
+            else:
+                found = glob.glob(cand)
+            if found:
                 break
-            start += 1
-    return max(ends.values())
+        if not found:
+            raise SystemExit(f"Không tìm thấy dữ liệu cho '{pat}'")
+        files += found
+    uniq = list(dict.fromkeys(files))
+    return sorted(uniq, key=natural_key)
 
 
-def is_valid(graph, ends) -> bool:
-    """Kiểm tra theo định nghĩa (1) của bài báo, độc lập với encoder."""
-    for v in graph.get_vertices():
-        if v.id not in ends or ends[v.id] < v.weight:
-            return False
-    for e in graph.get_edges():
-        eu, ev = ends[e.u.id], ends[e.v.id]
-        su, sv = eu - e.u.weight + 1, ev - e.v.weight + 1
-        if not (sv - eu > e.weight or su - ev > e.weight):
-            return False
-    return True
+def density(n: int, m: int) -> float:
+    """Mật độ đồ thị vô hướng đơn: m / C(n, 2) = 2m / (n(n-1))."""
+    if n < 2:
+        return 0.0
+    return 2 * m / (n * (n - 1))
 
 
-def build_parser():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default="data/test.txt")
-    parser.add_argument("--solvers", nargs="+",
-                        default=["cnf:plain", "cnf:incremental"],
-                        help="dạng họ:chiến_lược, ví dụ cnf:incremental cp:cpsat")
-    parser.add_argument("--ub", type=int, default=None)
-    parser.add_argument("--lb", type=int, default=None)
-    parser.add_argument("--list", action="store_true", help="liệt kê họ và chiến lược")
-    for family in SolverFamilyFactory.all():          # mỗi họ tự thêm tham số của nó
-        family.add_arguments(parser)
-    return parser
+class ConnectedComponents:
+    """Đếm thành phần liên thông bằng union-find.
+    Đỉnh cô lập tính là một thành phần kích thước 1."""
+
+    def __init__(self, vertex_ids, edge_pairs):
+        self.parent = {v: v for v in vertex_ids}
+        self.size = {v: 1 for v in self.parent}
+        for u, v in edge_pairs:
+            self._union(u, v)
+
+    def _find(self, x):
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]   # path halving
+            x = self.parent[x]
+        return x
+
+    def _union(self, a, b):
+        ra, rb = self._find(a), self._find(b)
+        if ra == rb:
+            return
+        if self.size[ra] < self.size[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        self.size[ra] += self.size[rb]
+
+    def sizes(self):
+        """Kích thước các thành phần, giảm dần."""
+        return sorted((self.size[v] for v, p in self.parent.items() if v == p), reverse=True)
+
+
+def unique_edges(edges):
+    """Bỏ self-loop, gộp cạnh trùng / hai chiều (u,v) và (v,u), giữ trọng số lớn nhất.
+    Trả về dict {(a, b): weight} với a < b."""
+    best = {}
+    for e in edges:
+        if e.u.id == e.v.id:
+            continue
+        key = (min(e.u.id, e.v.id), max(e.u.id, e.v.id))
+        best[key] = max(best.get(key, e.weight), e.weight)
+    return best
+
+
+def analyze(path):
+    graph = GraphReader(path).read()
+    vertices = list(graph.get_vertices())
+    raw_edges = list(graph.get_edges())
+    edge_map = unique_edges(raw_edges)
+    n, m = len(vertices), len(edge_map)
+
+    degree = {v.id: 0 for v in vertices}
+    for a, b in edge_map:
+        degree[a] += 1
+        degree[b] += 1
+    degs = list(degree.values()) or [0]
+
+    sizes = ConnectedComponents(degree.keys(), edge_map.keys()).sizes()
+    weights = list(edge_map.values())
+
+    return {
+        "instance": os.path.basename(path),
+        "V": n,
+        "E": m,
+        "self_loops": sum(1 for e in raw_edges if e.u.id == e.v.id),
+        "density": density(n, m),
+        "avg_degree": sum(degs) / n if n else 0.0,
+        "max_degree": max(degs),
+        "min_degree": min(degs),
+        "components": len(sizes),
+        "largest_component": sizes[0] if sizes else 0,
+        "singletons": sizes.count(1),
+        "sum_vertex_weight": sum(v.weight for v in vertices),
+        "max_vertex_weight": max((v.weight for v in vertices), default=0),
+        "avg_edge_weight": (sum(weights) / m) if m else 0.0,
+        "max_edge_weight": max(weights, default=0),
+    }
 
 
 def main():
-    args = build_parser().parse_args()
+    parser = argparse.ArgumentParser(description="Tính density và số thành phần liên thông của các đồ thị trong dataset")
+    parser.add_argument("--data", nargs="+", default=["data/"],
+                        help="file, thư mục hoặc glob pattern")
+    parser.add_argument("--csv", default=None, help="lưu kết quả ra file CSV (tuỳ chọn)")
+    args = parser.parse_args()
 
-    if args.list:
-        for name in SolverFamilyFactory.names():
-            print(f"{name}: {SolverFamilyFactory.get(name).strategies()}")
-        return
+    files = expand_paths(args.data)
+    rows = []
+    for path in files:
+        try:
+            rows.append(analyze(path))
+        except Exception as exc:                          # noqa: BLE001
+            print(f"Bỏ qua {path}: {exc}", file=sys.stderr)
 
-    graph = GraphReader(args.data).read()
-    lb = args.lb if args.lb is not None else lower_bound(graph)
-    ub = args.ub if args.ub is not None else greedy_ub(graph)
-    print(f"Graph: {args.data} | LB={lb} UB={ub}")
+    if not rows:
+        raise SystemExit("Không đọc được đồ thị nào.")
 
-    rows, spans = [], {}
-    for spec in args.solvers:
-        family, strategy = spec.split(":")
-        solver = SolverFamilyFactory.create(family, strategy, graph, ub, lb, args)
-        result, cpu, wall = timed(solver.run)
+    line = "-" * 87
+    print(f"{'Instance':<28}{'|V|':>7}{'|E|':>9}{'Density':>10}{'AvgDeg':>9}{'MaxDeg':>8}"
+          f"{'Comp':>6}{'Largest':>9}{'Single':>8}")
+    print(line)
+    for r in rows:
+        print(f"{r['instance']:<28}{r['V']:>7}{r['E']:>9}{r['density']:>10.4f}"
+              f"{r['avg_degree']:>9.2f}{r['max_degree']:>8}"
+              f"{r['components']:>6}{r['largest_component']:>9}{r['singletons']:>8}")
+    print(line)
 
-        if result.span is None:
-            status = "INFEASIBLE / no solution"
-        elif not is_valid(graph, result.ends):
-            status = "INVALID"
-        else:
-            status = "valid" + (" & optimal" if result.proven_optimal else "")
-            if result.proven_optimal:
-                spans[spec] = result.span
-        rows.append((spec, result.span, cpu, wall, status))
+    dens = [r["density"] for r in rows]
+    disconnected = sum(1 for r in rows if r["components"] > 1)
+    print(f"Số đồ thị: {len(rows)} | density nhỏ nhất {min(dens):.4f} | "
+          f"lớn nhất {max(dens):.4f} | trung bình {sum(dens) / len(dens):.4f}")
+    print(f"Đồ thị liên thông: {len(rows) - disconnected} | không liên thông: {disconnected}")
 
-    print("\n" + "=" * 62)
-    print(f"{'Solver':<20}{'Span':>6}{'CPU (s)':>11}{'Wall (s)':>11}   Status")
-    for spec, span, cpu, wall, status in rows:
-        print(f"{spec:<20}{str(span):>6}{cpu:>11.4f}{wall:>11.4f}   {status}")
-    print("-" * 62)
-    if len(set(spans.values())) > 1:
-        print(f"CẢNH BÁO: span tối ưu khác nhau: {spans}")
-    elif spans:
-        print(f"Các solver thống nhất: span = {next(iter(spans.values()))}")
-    print("=" * 62)
+    if args.csv:
+        csv_dir = os.path.dirname(args.csv)
+        if csv_dir:
+            os.makedirs(csv_dir, exist_ok=True)
+        with open(args.csv, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"Đã lưu {args.csv}")
 
 
 if __name__ == "__main__":

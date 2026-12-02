@@ -15,7 +15,6 @@ class CardinalityEncoder(ABC):
     def encode_given(self, key: Hashable) -> list[list[int]]:
         return [[self.get_var(key)]]
 
-    @abstractmethod
     def encode_alo(
             self,
             keys: list[Hashable]

@@ -1,0 +1,6 @@
+﻿family,ladder-inc,ladder-inc+ref,ladder-inc+tran,ladder-inc+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc,order-inc+ref,order-inc+tran,order-inc+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,cpsat
+GEOM,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11
+GEOMa,6,7,6,7,6,7,6,7,6,7,6,7,7,7,7,7,6
+GEOMb,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,6
+c,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20
+(tổng),44,45,44,45,44,45,44,45,44,45,44,45,45,45,45,45,43

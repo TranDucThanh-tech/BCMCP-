@@ -16,6 +16,12 @@ class BCMSolver(ABC):
         self.graph = graph
         self.ub = ub
         self.lb = lb
+    on_improve = None          # benchmark sẽ gán callback vào đây
 
+    def _report_improvement(self, span, ends):
+        self.best_span, self.best_ends = span, ends
+        if self.on_improve:
+            self.on_improve(span, ends)
+            
     @abstractmethod
     def run(self) -> SolveResult: ...

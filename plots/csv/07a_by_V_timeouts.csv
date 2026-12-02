@@ -1,0 +1,7 @@
+﻿V,ladder-inc,ladder-inc+ref,ladder-inc+tran,ladder-inc+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc,order-inc+ref,order-inc+tran,order-inc+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,cpsat
+20.00-21.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+21.00-21.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+21.00-40.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+50.00-60.00 (n=8),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+70.00-90.00 (n=9),3,2,3,2,3,2,3,2,3,2,3,2,2,2,2,2,4
+100.0-120.0 (n=9),6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6

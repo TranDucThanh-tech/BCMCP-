@@ -28,19 +28,16 @@ class SequentialCounterEncoder(CardinalityEncoder):
         return clauses, prefix
 
     # ------------------------------------------------------------------ public
-    def encode_alo(self, keys: list[Hashable]) -> list[list[int]]:
-        variables = [self.get_var(key) for key in keys]
-        return [variables] if variables else [[]]
 
-    def encode_amo(self, keys: list[Hashable]) -> list[list[int]]:
+    def encode_amo(self, keys: list[Hashable]) -> tuple[list[list[int]], list[int]]:
         if len(keys) <= 1:
             return []
-        clauses, _ = self._ladder(keys)
-        return clauses
+        clauses, prefix = self._ladder(keys)
+        return clauses, prefix 
 
-    def encode_exactly_one(self, keys: list[Hashable]) -> list[list[int]]:
-        clauses, _ = self.encode_exactly_one_with_prefix(keys)
-        return clauses
+    def encode_exactly_one(self, keys):
+        amo = self.encode_amo(keys)
+        return amo[0] + super().encode_alo(keys), amo[1]
 
     def encode_exactly_one_with_prefix(
         self, keys: list[Hashable]

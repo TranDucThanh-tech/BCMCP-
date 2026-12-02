@@ -17,7 +17,7 @@ class IterativeBCMSolver(CnfBCMSolver):
     def run(self) -> SolveResult:
         try:
             self.prepare()
-        except ValueError:                       # UB < weight của một đỉnh
+        except ValueError:                       # encoder báo UB không hợp lệ
             self.close()
             return SolveResult(None, None)
 
@@ -29,6 +29,12 @@ class IterativeBCMSolver(CnfBCMSolver):
                     return SolveResult(best_span, best_ends,
                                        proven_optimal=best_span is not None)
                 best_span, best_ends = max(ends.values()), ends
+
+                # benchmark gắn on_improve để giữ lời giải tốt nhất khi timeout
+                on_improve = getattr(self, "on_improve", None)
+                if on_improve:
+                    on_improve(best_span, best_ends)
+
                 k = best_span - 1
             return SolveResult(best_span, best_ends, proven_optimal=True)
         finally:

@@ -5,15 +5,6 @@ from src.encoders.cardinality.cardinality_encoder import (
 )
 
 class OrderEncoder(CardinalityEncoder):
-
-    def encode_alo(
-        self,
-        keys: list[Hashable]
-    ) -> list[list[int]]:
-        variables = [self.get_var(key) for key in keys]
-
-        return [variables] if variables else [[]]
-
     def encode_amo( 
         self,
         keys: list[Hashable]

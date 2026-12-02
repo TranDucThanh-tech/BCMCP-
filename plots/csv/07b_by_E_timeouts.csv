@@ -1,0 +1,7 @@
+﻿E,ladder-inc,ladder-inc+ref,ladder-inc+tran,ladder-inc+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc,order-inc+ref,order-inc+tran,order-inc+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,cpsat
+20.00-102.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+102.0-102.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+102.0-146.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+157.0-362.0 (n=8),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+362.0-663.0 (n=9),1,0,1,0,1,0,1,0,1,0,1,0,0,0,0,0,2
+"773.0-1,491 (n=9)",8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8
