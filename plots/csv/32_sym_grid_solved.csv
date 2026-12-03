@@ -1,5 +1,9 @@
-﻿enc/mode,T0R0,T0R1,T1R0,T1R1
-ladder/incremental,44.0,45.0,44.0,45.0
-ladder/plain,44.0,45.0,44.0,45.0
-order/incremental,44.0,45.0,44.0,45.0
-order/plain,45.0,45.0,45.0,45.0
+﻿enc-mode(+im),T0R0,T0R1,T1R0,T1R1
+ladder-inc+o,44.0,45.0,44.0,45.0
+ladder-pla,44.0,45.0,44.0,45.0
+order-inc+o,44.0,45.0,44.0,45.0
+order-pla,45.0,45.0,45.0,45.0
+order_2-inc+o,44.0,45.0,44.0,45.0
+order_2-inc+x,43.0,43.0,42.0,43.0
+seq-inc+o,44.0,45.0,44.0,44.0
+seq-inc+x,43.0,43.0,43.0,43.0

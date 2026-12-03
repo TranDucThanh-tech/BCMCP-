@@ -1,7 +1,7 @@
-﻿E,ladder-inc,ladder-inc+ref,ladder-inc+tran,ladder-inc+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc,order-inc+ref,order-inc+tran,order-inc+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,cpsat
-20.00-102.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-102.0-102.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-102.0-146.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-157.0-362.0 (n=8),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-362.0-663.0 (n=9),1,0,1,0,1,0,1,0,1,0,1,0,0,0,0,0,2
-"773.0-1,491 (n=9)",8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8
+﻿E,ladder-inc+o,ladder-inc+o+ref,ladder-inc+o+tran,ladder-inc+o+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc+o,order-inc+o+ref,order-inc+o+tran,order-inc+o+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,order_2-inc+o,order_2-inc+o+ref,order_2-inc+o+tran,order_2-inc+o+tran+ref,order_2-inc+x,order_2-inc+x+ref,order_2-inc+x+tran,order_2-inc+x+tran+ref,seq-inc+o,seq-inc+o+ref,seq-inc+o+tran,seq-inc+o+tran+ref,seq-inc+x,seq-inc+x+ref,seq-inc+x+tran,seq-inc+x+tran+ref,cpsat
+20.00-102.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+102.0-102.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+102.0-146.0 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+157.0-362.0 (n=8),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+362.0-663.0 (n=9),1,0,1,0,1,0,1,0,1,0,1,0,0,0,0,0,1,0,1,0,2,2,3,2,1,0,1,1,2,2,2,2,2
+"773.0-1,491 (n=9)",8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8

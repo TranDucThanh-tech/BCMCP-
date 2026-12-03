@@ -12,14 +12,16 @@ Cách dùng (đặt file này trong experiments/ hoặc cạnh thư mục result
     python3 -m experiments.plot_bcm --ref "ladder-inc+tran+ref" --baseline "order-pla"
     python3 -m experiments.plot_bcm --type sat                   # bỏ cpsat (sat | cp | all, mặc định all)
     python3 -m experiments.plot_bcm --mode incremental --bt 1    # lọc theo mode / break_translation / break_reflection
-    python3 -m experiments.plot_bcm --encoders ladder            # lọc encoder (khớp chuỗi con; "=order" khớp chính xác)
+    python3 -m experiments.plot_bcm --im o                       # chỉ incremental dùng biến order (o | x)
+    python3 -m experiments.plot_bcm --encoders ladder            # lọc encoder (khớp chuỗi con, cả tên đầy đủ lẫn viết tắt seq; "=order" khớp chính xác)
     python3 -m experiments.plot_bcm --tl 3600 --hard 1 --min-time 0.1
     python3 -m experiments.plot_bcm --dir result --out plots --tag ladder_only --include ladder
 
-Tên file tự nhận diện (bỏ qua file .json):
+Cấu hình và time limit ưu tiên đọc từ file .json đi kèm (spec, timeout); không có .json thì nhận diện theo tên file:
     bcm_cnf-<plain|incremental>_encoder-<enc>[_incremental_mode-<m>]_break_translation-<0|1>_break_reflection-<0|1>_<YYYYMMDD-HHMM>.csv
     bcm_cp-cpsat_<YYYYMMDD-HHMM>.csv
-Nhãn cấu hình: "<enc>-<pla|inc>[+tran][+ref]", ví dụ "ladder-inc+tran" (chỉ ghi yếu tố đang bật); CP-SAT: "cpsat".
+Nhãn cấu hình: "<enc>-<pla|inc>[+o|+x][+tran][+ref]", ví dụ "ladder-inc+o+tran"
+    (+o / +x = kiểu biến incremental: order -> o, x -> x; chỉ có ở incremental; tran/ref chỉ ghi khi đang bật); CP-SAT: "cpsat".
 Nếu một cấu hình có nhiều file (nhiều timestamp) chỉ lấy file mới nhất (--all-versions để giữ tất cả).
 
 Cột CSV được tìm theo nhiều tên (không phân biệt hoa thường), thiếu cột nào thì phần dùng cột đó tự bỏ qua:
@@ -29,6 +31,8 @@ Cột CSV được tìm theo nhiều tên (không phân biệt hoa thường), t
 Yêu cầu: pip install pandas numpy matplotlib openpyxl
 """
 import argparse
+import itertools
+import json
 import math
 import re
 import shutil
@@ -52,8 +56,11 @@ CNF_RE = re.compile(r"^cnf-(?P<mode>plain|incremental)_encoder-(?P<enc>.+?)"
                     r"(?:_incremental_mode-(?P<imode>.+?))?"
                     r"(?:_break_translation-(?P<bt>\d+))?(?:_break_reflection-(?P<br>\d+))?$")
 TRAN_TAG, REF_TAG = "tran", "ref"          # đổi thành "t", "r" nếu muốn nhãn ngắn hơn
-FACT = ["enc", "mode", "bt", "br"]                      # các yếu tố để so sánh cặp
-FACT_NAME = {"enc": "encoder", "mode": "mode (plain/incremental)", "bt": "break_translation", "br": "break_reflection"}
+ENC_TAG = {"sequential_counter": "seq"}          # viết tắt tên encoder trong nhãn (tên không có trong bảng: giữ nguyên)
+ENC_ORDER = ["order", "ladder", "order_2", "seq"]   # thứ tự ưu tiên khi so sánh/hiển thị encoder
+IMODE_TAG = {"order": "o", "x": "x"}            # incremental_mode-<tên> -> ký hiệu trong nhãn (tên lạ: giữ nguyên)
+FACT = ["enc", "mode", "im", "bt", "br"]                      # các yếu tố để so sánh cặp
+FACT_NAME = {"enc": "encoder", "mode": "mode (plain/incremental)", "im": "biến incremental (o/x)", "bt": "break_translation", "br": "break_reflection"}
 SOLVED_SET = ["optimal", "opt", "solved"]
 ALIAS = {
     "instance": ["instance", "name", "graph", "file"],
@@ -170,15 +177,17 @@ def parse_label(body):
     if m:
         bt, br = m["bt"] or "0", m["br"] or "0"
         ms = "inc" if m["mode"] == "incremental" else "pla"
-        if m["imode"] and m["imode"] != "order":
-            ms += f"({m['imode']})"
+        im = IMODE_TAG.get(m["imode"], m["imode"]) if (m["mode"] == "incremental" and m["imode"]) else ""
+        if im:
+            ms += "+" + im
         suffix = ("+" + TRAN_TAG if bt != "0" else "") + ("+" + REF_TAG if br != "0" else "")
-        return dict(label=f"{m['enc']}-{ms}{suffix}", impl="cnf", stype="sat", enc=m["enc"], mode=m["mode"],
-                    imode=m["imode"] or "", bt=bt, br=br)
+        enc = ENC_TAG.get(m["enc"], m["enc"])
+        return dict(label=f"{enc}-{ms}{suffix}", impl="cnf", stype="sat", enc=enc, enc_full=m["enc"], mode=m["mode"],
+                    imode=m["imode"] or "", im=im, bt=bt, br=br)
     if body.startswith("cp-") or "cpsat" in body.lower():
         enc = body[3:] if body.startswith("cp-") else body
-        return dict(label=enc, impl="cp", stype="cp", enc=enc, mode="cp", imode="", bt="-", br="-")
-    return dict(label=body, impl="other", stype="other", enc=body, mode="other", imode="", bt="-", br="-")
+        return dict(label=enc, impl="cp", stype="cp", enc=enc, enc_full=enc, mode="cp", imode="", im="", bt="-", br="-")
+    return dict(label=body, impl="other", stype="other", enc=body, enc_full=body, mode="other", imode="", im="", bt="-", br="-")
 
 
 def _col(d, names):
@@ -190,16 +199,49 @@ def _col(d, names):
     return pd.Series(np.nan, index=d.index)
 
 
+def read_meta(folder):
+    """{tên file csv: (body đầy đủ | None, timeout | None)} đọc từ các file .json đi kèm.
+
+    Tên file csv có thể bị cắt ngắn (..._break_reflecti_6132ca_...), còn trường 'spec' luôn đủ tham số.
+    """
+    res = {}
+    for j in Path(folder).expanduser().glob("*.json"):
+        try:
+            meta = json.loads(j.read_text(encoding="utf-8"))
+            name = Path(meta["csv"]).name
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        body = None
+        parts = str(meta.get("spec", "")).split(":", 2)
+        if len(parts) == 3 and parts[0] == "cnf":
+            mode = parts[1]
+            kv = dict(p.split("=", 1) for p in parts[2].split(",") if "=" in p)
+            if "encoder" in kv:
+                body = f"cnf-{mode}_encoder-{kv['encoder']}"
+                if mode == "incremental" and kv.get("incremental_mode"):
+                    body += f"_incremental_mode-{kv['incremental_mode']}"
+                body += (f"_break_translation-{kv.get('break_translation', 0)}"
+                         f"_break_reflection-{kv.get('break_reflection', 0)}")
+        res[name] = (body, meta.get("timeout"))
+    return res
+
+
 def load_all(folder, a):
     files = sorted(Path(folder).expanduser().glob("bcm_*.csv"))
     if not files:
-        sys.exit(f"Không tìm thấy file bcm_*.csv trong {folder}")
+        sys.exit(f"Không tìm thấy file bcm_*.csv trong {Path(folder).resolve()}\n"
+                 f"  -> chỉ đúng thư mục bằng: --dir <đường dẫn tới thư mục result>")
     types, modes, encs = _csv_list(a.type) or ["all"], _csv_list(a.mode) or ["all"], _csv_list(a.encoders)
-    bts, brs = _csv_list(a.bt), _csv_list(a.br)
+    bts, brs, ims = _csv_list(a.bt), _csv_list(a.br), _csv_list(a.im)
     chosen, report = {}, []
+    metas = read_meta(folder)
     for f in files:
         m = FN_RE.match(f.stem)
         body, ts = (m["body"], m["ts"]) if m else (f.stem[4:], "0")
+        jbody, jtl = metas.get(f.name, (None, None))
+        body = jbody or body                    # ưu tiên 'spec' trong .json hơn tên file
+        if jbody is None and body.startswith("cnf-") and not CNF_RE.match(body).group("br"):
+            print(f"[!] {f.name}: không có .json và tên thiếu break_reflection -> nhãn có thể sai")
         p = parse_label(body)
         label = f"{p['label']} @{ts}" if a.all_versions else p["label"]
         why = None
@@ -207,20 +249,22 @@ def load_all(folder, a):
             why = f"type={p['stype']}"
         elif "all" not in modes and p["mode"] not in modes and p["impl"] == "cnf":
             why = f"mode={p['mode']}"
+        elif ims and p["mode"] == "incremental" and p["im"].lower() not in ims:
+            why = f"im={p['im']}"
         elif bts and p["impl"] == "cnf" and p["bt"] not in bts:
             why = f"bt={p['bt']}"
         elif brs and p["impl"] == "cnf" and p["br"] not in brs:
             why = f"br={p['br']}"
-        elif encs and not any((e[1:] == p["enc"].lower()) if e.startswith("=") else (e in p["enc"].lower()) for e in encs):
+        elif encs and not any((e[1:] in (p["enc"].lower(), p["enc_full"].lower())) if e.startswith("=") else (e in p["enc"].lower() or e in p["enc_full"].lower()) for e in encs):
             why = "encoder không khớp"
         elif a.include and not re.search(a.include, label):
             why = "không khớp --include"
         elif a.exclude and re.search(a.exclude, label):
             why = "khớp --exclude"
-        report.append(dict(file=f.name, label=label, type=p["stype"], mode=p["mode"], bt=p["bt"], br=p["br"],
+        report.append(dict(file=f.name, label=label, type=p["stype"], mode=p["mode"], im=p["im"], bt=p["bt"], br=p["br"],
                            selected="CÓ" if why is None else f"không ({why})"))
         if why is None and (label not in chosen or ts > chosen[label]["ts"]):
-            chosen[label] = dict(path=f, ts=ts, **p)
+            chosen[label] = dict(path=f, ts=ts, tl=jtl, **p)
     if a.list:
         with pd.option_context("display.width", 250, "display.max_colwidth", 80, "display.max_rows", 500):
             print(pd.DataFrame(report).to_string(index=False))
@@ -229,6 +273,11 @@ def load_all(folder, a):
     if n_skip:
         print(f"  (bộ lọc/phiên bản cũ loại {n_skip}/{len(report)} file; dùng --list để xem chi tiết)")
     TL = a.tl
+    if TL is None:                              # không truyền --tl: lấy 'timeout' trong .json
+        tls = sorted({float(i["tl"]) for i in chosen.values() if i["tl"]})
+        TL = tls[-1] if tls else 3600.0
+        if len(tls) > 1:
+            print(f"[!] Các file có timeout khác nhau {tls} -> dùng {TL}; so sánh có thể không công bằng")
     frames = []
     for label, info in chosen.items():
         try:
@@ -243,7 +292,7 @@ def load_all(folder, a):
             continue
         d = d[d[icol].notna()].copy()
         out = pd.DataFrame({"instance": d[icol].astype(str).str.strip().str.replace(r"\.col$", "", regex=True)})
-        for k in ("label", "impl", "enc", "mode", "bt", "br", "stype"):
+        for k in ("label", "impl", "enc", "mode", "im", "bt", "br", "stype"):
             out[k] = label if k == "label" else info[k]
         for c in ["V", "E", "span", "vars", "clauses", "conflicts", "encoding_time", "solving_time", "lb", "ub"]:
             out[c] = _col(d, ALIAS[c]).values
@@ -491,12 +540,13 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "plots"))
     ap.add_argument("--ref", default=None, help="cấu hình tham chiếu (chuỗi con nhãn); mặc định: cấu hình tốt nhất")
     ap.add_argument("--baseline", default=None, help="baseline tính speedup (chuỗi con nhãn); mặc định order-pla (không phá đối xứng)")
-    ap.add_argument("--tl", type=float, default=3600, help="time limit (s)")
+    ap.add_argument("--tl", type=float, default=None, help="time limit (s); mặc định: đọc từ .json, không có thì 3600")
     ap.add_argument("--min-time", type=float, default=0.1, help="ngưỡng 'không tầm thường' (s)")
     ap.add_argument("--hard", type=float, default=1.0, help="instance 'khó' nếu median thời gian >= ngưỡng (s)")
     ap.add_argument("--all-versions", action="store_true")
     ap.add_argument("--type", default="all", help="sat | cp | all (ghép bằng dấu phẩy)")
     ap.add_argument("--mode", default="all", help="plain | incremental | all")
+    ap.add_argument("--im", default="", help="kiểu biến incremental: o,x (chỉ áp dụng cho cấu hình incremental)")
     ap.add_argument("--bt", default="", help="break_translation: 0,1")
     ap.add_argument("--br", default="", help="break_reflection: 0,1")
     ap.add_argument("--encoders", default="")
@@ -527,14 +577,22 @@ def main():
 
     def skey(l):
         r = df[df.label == l].iloc[0]
-        return (r["impl"] != "cnf", r["enc"], r["mode"], r["bt"], r["br"], l)
+        return (r["impl"] != "cnf", r["enc"], r["mode"], r["im"], r["bt"], r["br"], l)
 
     configs = sorted(df["label"].unique(), key=skey)
     n_cfg = len(configs)
-    fx = df.drop_duplicates("label").set_index("label")[["impl", "enc", "mode", "bt", "br", "sym"]].to_dict("index")
-    cmap = plt.get_cmap("tab20")
-    color = {c: cmap(i % 20) for i, c in enumerate(configs)}
-    lstyle = {c: {"incremental": "--", "plain": "-"}.get(fx[c]["mode"], ":") for c in configs}
+    fx = df.drop_duplicates("label").set_index("label")[["impl", "enc", "mode", "im", "bt", "br", "sym"]].to_dict("index")
+    cmap = plt.get_cmap("tab10")
+    enc_list = sorted({fx[c]["enc"] for c in configs}, key=lambda e: (ENC_ORDER.index(e) if e in ENC_ORDER else 99, e))
+    enc_col = {e: np.array(cmap(i % 10)[:3]) for i, e in enumerate(enc_list)}
+
+    def _shade(c):      # màu theo encoder; plain = gốc, inc+o = nhạt hơn, inc+x = đậm hơn
+        b, m, im = enc_col[fx[c]["enc"]], fx[c]["mode"], fx[c]["im"]
+        if m == "incremental":
+            b = b * 0.55 + 0.45 if im == "o" else b * 0.6
+        return tuple(np.clip(b, 0, 1))
+    color = {c: _shade(c) for c in configs}
+    lstyle = {c: ("-" if fx[c]["mode"] == "plain" else ("--" if fx[c]["im"] == "o" else "-.") if fx[c]["mode"] == "incremental" else ":") for c in configs}
     MK = {"T0R0": "o", "T0R1": "s", "T1R0": "^", "T1R1": "D"}
     mark = {c: MK.get(fx[c]["sym"], "*") for c in configs}
 
@@ -577,23 +635,40 @@ def main():
 
     # cặp so sánh theo từng yếu tố
     cnf_cfg = [c for c in configs if fx[c]["impl"] == "cnf"]
-    fpairs = {}
+    fpairs, FK, fvals = {}, {}, {}      # fpairs[pk] = (A, B, [(cfgA, cfgB)...]); FK[pk] = yếu tố; fvals[yếu tố] = các giá trị
     for f in FACT:
-        vals = sorted({fx[c][f] for c in cnf_cfg})
+        vals = sorted({fx[c][f] for c in cnf_cfg if f != "im" or fx[c]["mode"] == "incremental"},
+                      key=lambda v: (ENC_ORDER.index(v) if f == "enc" and v in ENC_ORDER else 99, v))
+        if f == "mode":
+            vals = [v for v in ("plain", "incremental") if v in vals]
         if len(vals) < 2:
             continue
-        va, vb = (vals[0], vals[1]) if f != "mode" else ("plain", "incremental")
-        if f == "enc" and "order" in vals and "ladder" in vals:
-            va, vb = "order", "ladder"
-        prs = [(c1, c2) for c1 in cnf_cfg if fx[c1][f] == va for c2 in cnf_cfg if fx[c2][f] == vb
-               if all(fx[c1][k] == fx[c2][k] for k in FACT if k != f)]
-        if prs:
-            fpairs[f] = (va, vb, prs)
-    print("Yếu tố có cặp so sánh:", {f: f"{v[0]}→{v[1]} ({len(v[2])} cặp)" for f, v in fpairs.items()})
-    fcolor = dict(zip(FACT, ["tab:blue", "tab:orange", "tab:green", "tab:red"]))
+        fvals[f] = vals
+        vpairs = list(itertools.combinations(vals, 2))      # mọi cặp giá trị (encoder có thể có > 2 giá trị)
+        for va, vb in vpairs:
+            prs = [(c1, c2) for c1 in cnf_cfg if fx[c1][f] == va for c2 in cnf_cfg if fx[c2][f] == vb
+                   if all(fx[c1][k] == fx[c2][k] for k in FACT if k != f and not (f == "mode" and k == "im"))]
+            if prs:
+                pk = f if len(vpairs) == 1 else f"{f}:{va}>{vb}"
+                fpairs[pk], FK[pk] = (va, vb, prs), f
+    print("Yếu tố có cặp so sánh:", {pk: f"{v[0]}→{v[1]} ({len(v[2])} cặp)" for pk, v in fpairs.items()})
+    TAB10 = [plt.get_cmap("tab10")(i) for i in range(10)]
 
-    def ctx(c, f):
-        return "/".join(f"{k}={fx[c][k]}" for k in FACT if k != f)
+    def pkn(pk):
+        return re.sub(r"[^A-Za-z0-9_+]+", "_", pk)
+    fcolor = dict(zip(FACT, ["tab:blue", "tab:orange", "tab:purple", "tab:green", "tab:red"]))
+
+    def ctx(c, f, b=None):
+        """Ngữ cảnh của cặp (các yếu tố còn lại). Với f='mode', kiểu biến lấy từ cấu hình incremental b."""
+        parts = []
+        for k in FACT:
+            if k == f:
+                continue
+            src = b if (k == "im" and f == "mode" and b is not None) else c
+            if k == "im" and fx[src]["mode"] != "incremental":
+                continue
+            parts.append(f"{k}={fx[src][k]}")
+        return "/".join(parts)
 
     def pstat(la, lb_):
         both = P[la].notna() & P[lb_].notna()
@@ -665,7 +740,7 @@ def main():
             ax.set_xlabel(title)
             if M is t:
                 ax.set_yscale("log")
-        axs[0].legend(fontsize=6, ncol=2)
+        axs[0].legend(fontsize=6, ncol=max(2, int(np.ceil(n_cfg / 14))))
         fig.suptitle(f"Độ khó theo {title}")
         out.fig(fig, f"{key}_lines", f"SGM & timeout theo {title}")
 
@@ -688,7 +763,7 @@ def main():
                 ax.set_xlabel(xcol)
                 ax.set_ylabel("Thời gian (s)")
                 ax.set_title(f"Scalability theo {xcol} - {f} (x đỏ = timeout)")
-            axs[0][0].legend(fontsize=6, ncol=2)
+            axs[0][0].legend(fontsize=6, ncol=max(2, int(np.ceil(n_cfg / 14))))
             out.fig(fig, f"scalability_by_{xcol}", f"Thời gian theo {xcol}, từng họ")
 
     # ======================= B. TỪNG INSTANCE / HẠNG / THẮNG =======================
@@ -782,11 +857,12 @@ def main():
     # ======================= C. PHÂN TÍCH TỪNG YẾU TỐ =======================
     with section("30-31 bảng ảnh hưởng yếu tố"):
         rows, marg = [], []
-        for f, (va, vb, prs) in fpairs.items():
+        for pk, (va, vb, prs) in fpairs.items():
+            f = FK[pk]
             sub = []
             for la, lb_ in prs:
                 st = pstat(la, lb_)
-                rows.append({"factor": f"{FACT_NAME[f]}: {va}→{vb}", "context": ctx(la, f), "A": la, "B": lb_, **st})
+                rows.append({"factor": f"{FACT_NAME[f]}: {va}→{vb}", "context": ctx(la, f, lb_), "A": la, "B": lb_, **st})
                 sub.append(st)
             sp_ = [s["speedup_SGM"] for s in sub]
             sh = [s["speedup_hard"] for s in sub if not np.isnan(s["speedup_hard"])]
@@ -812,27 +888,28 @@ def main():
         grid_metrics = {"solved": ("solved", "Số instance giải được", "Greens"),
                         "PAR2_mean": ("PAR2_mean", "PAR2 trung bình (s)", "RdYlGn_r"),
                         "SGM_s": ("SGM_s", "SGM thời gian (s)", "RdYlGn_r")}
-        groups = sorted({(fx[c]["enc"], fx[c]["mode"]) for c in cnf_cfg})
+        groups = sorted({(fx[c]["enc"], fx[c]["mode"], fx[c]["im"]) for c in cnf_cfg})
+        gname = {g: f"{g[0]}-{'pla' if g[1] == 'plain' else 'inc'}{'+' + g[2] if g[2] else ''}" for g in groups}
         sh_ = summary_table(df[df.instance.isin(hard_inst)], configs) if hard_inst else pd.DataFrame()
         syms = ["T0R0", "T0R1", "T1R0", "T1R1"]
         for key, (col, ttl, _) in grid_metrics.items():
-            g = pd.DataFrame(index=[f"{e}/{m}" for e, m in groups], columns=syms, dtype=float)
-            for e, m in groups:
+            g = pd.DataFrame(index=[gname[x] for x in groups], columns=syms, dtype=float)
+            for gp in groups:
                 for s_ in syms:
-                    lab = [c for c in cnf_cfg if (fx[c]["enc"], fx[c]["mode"], fx[c]["sym"]) == (e, m, s_)]
+                    lab = [c for c in cnf_cfg if (fx[c]["enc"], fx[c]["mode"], fx[c]["im"], fx[c]["sym"]) == (*gp, s_)]
                     if lab and lab[0] in summ_all.index:
-                        g.loc[f"{e}/{m}", s_] = summ_all.loc[lab[0], col]
-            g.index.name = "enc/mode"
+                        g.loc[gname[gp], s_] = summ_all.loc[lab[0], col]
+            g.index.name = "enc-mode(+im)"
             out.add(f"32_sym_grid_{key}", f"{ttl} theo (break_translation, break_reflection) cho từng encoder/mode",
                     g, hl=(syms, "max" if key == "solved" else "min"))
         fig, axs = plt.subplots(len(grid_metrics), len(groups), figsize=(3.3 * len(groups), 3.2 * len(grid_metrics)), squeeze=False)
         for ri, (key, (col, ttl, cm)) in enumerate(grid_metrics.items()):
-            for ci, (e, m) in enumerate(groups):
+            for ci, gp in enumerate(groups):
                 ax = axs[ri][ci]
                 M = np.full((2, 2), np.nan)
                 for bt in (0, 1):
                     for br in (0, 1):
-                        lab = [c for c in cnf_cfg if (fx[c]["enc"], fx[c]["mode"], fx[c]["sym"]) == (e, m, f"T{bt}R{br}")]
+                        lab = [c for c in cnf_cfg if (fx[c]["enc"], fx[c]["mode"], fx[c]["im"], fx[c]["sym"]) == (*gp, f"T{bt}R{br}")]
                         if lab and lab[0] in summ_all.index:
                             M[bt, br] = summ_all.loc[lab[0], col]
                 ax.imshow(M, cmap=cm)
@@ -845,13 +922,14 @@ def main():
                     for j in range(2):
                         if not np.isnan(M[i, j]):
                             ax.text(j, i, fmt(float(M[i, j])), ha="center", va="center", fontsize=9, fontweight="bold")
-                ax.set_title(f"{e}/{m}\n{ttl}", fontsize=8)
+                ax.set_title(f"{gname[gp]}\n{ttl}", fontsize=8)
         fig.suptitle("Hiệu ứng phá đối xứng: T = break_translation, R = break_reflection")
         fig.tight_layout()
         out.fig(fig, "symmetry_grid", "Lưới T x R cho từng encoder/mode")
 
     with section("33 scatter từng yếu tố"):
-        for f, (va, vb, prs) in fpairs.items():
+        for pk, (va, vb, prs) in fpairs.items():
+            f = FK[pk]
             nc = min(4, len(prs))
             nr = int(np.ceil(len(prs) / nc))
             fig, axs = plt.subplots(nr, nc, figsize=(4.6 * nc, 4.6 * nr), squeeze=False)
@@ -870,24 +948,25 @@ def main():
                 ax.set_ylim(lo, TL * 1.3)
                 ax.set_xlabel(f"A: {la}", fontsize=8)
                 ax.set_ylabel(f"B: {lb_}", fontsize=8)
-                ax.set_title(f"{ctx(la, f)}\nB nhanh hơn {int((P.loc[both, lb_] * 1.1 < P.loc[both, la]).sum())} | chậm hơn {int((P.loc[both, la] * 1.1 < P.loc[both, lb_]).sum())}", fontsize=8)
+                ax.set_title(f"{ctx(la, f, lb_)}\nB nhanh hơn {int((P.loc[both, lb_] * 1.1 < P.loc[both, la]).sum())} | chậm hơn {int((P.loc[both, la] * 1.1 < P.loc[both, lb_]).sum())}", fontsize=8)
             for k in range(len(prs), nr * nc):
                 axs[k // nc][k % nc].axis("off")
             h = [plt.Line2D([], [], marker="o", ls="", color=famc[fm], label=fm) for fm in fams_all[:10]]
             fig.legend(handles=h, loc="lower center", ncol=min(10, len(h)), fontsize=8)
             fig.suptitle(f"{FACT_NAME[f]}: {va} (A, trục x) vs {vb} (B, trục y). Dưới đường chéo = B nhanh hơn. x đỏ = có timeout", y=1.0)
             fig.tight_layout(rect=(0, 0.04, 1, 1))
-            out.fig(fig, f"factor_scatter_{f}", f"Scatter A vs B cho {FACT_NAME[f]}")
+            out.fig(fig, f"factor_scatter_{pkn(pk)}", f"Scatter A vs B cho {FACT_NAME[f]}: {va} vs {vb}")
 
     with section("34 phân bố log-ratio + bar hiệu ứng"):
         rows, data, labels, cols = [], [], [], []
-        for f, (va, vb, prs) in fpairs.items():
+        for pk, (va, vb, prs) in fpairs.items():
+            f = FK[pk]
             for la, lb_ in prs:
                 both = P[la].notna() & P[lb_].notna() & P.index.isin(nt_all)
                 r = np.log2(P.loc[both, la] / P.loc[both, lb_]).replace([np.inf, -np.inf], np.nan).dropna()
                 if len(r):
                     data.append(r.values)
-                    labels.append(f"{f}:{ctx(la, f)}")
+                    labels.append(f"{pk}:{ctx(la, f, lb_)}")
                     cols.append(fcolor[f])
         if data:
             fig, ax = plt.subplots(figsize=(max(8, 0.6 * len(data) + 3), 6))
@@ -899,16 +978,21 @@ def main():
             ax.set_xticks(range(1, len(data) + 1))
             ax.set_xticklabels(labels, rotation=70, ha="right", fontsize=6)
             ax.set_ylabel("log2(time A / time B)  (>0: B nhanh hơn)")
-            ax.set_title("Phân bố speedup từng cặp (instance nontrivial). Màu = yếu tố: " + ", ".join(f"{k}" for k in fpairs))
+            ax.set_title("Phân bố speedup từng cặp (instance nontrivial). Màu = yếu tố: " + ", ".join(sorted(set(FK.values()))))
             out.fig(fig, "factor_logratio_box", "Boxplot log-ratio từng cặp")
-            fig, axs = plt.subplots(1, len(fpairs), figsize=(4.5 * len(fpairs), 4), squeeze=False)
-            for ax, (f, (va, vb, prs)) in zip(axs[0], fpairs.items()):
+            nc_ = min(5, len(fpairs))
+            nr_ = int(np.ceil(len(fpairs) / nc_))
+            fig, axs = plt.subplots(nr_, nc_, figsize=(4.5 * nc_, 3.6 * nr_), squeeze=False)
+            for ax in axs.ravel()[len(fpairs):]:
+                ax.axis("off")
+            for ax, (pk, (va, vb, prs)) in zip(axs.ravel(), fpairs.items()):
+                f = FK[pk]
                 allr = []
                 for la, lb_ in prs:
                     both = P[la].notna() & P[lb_].notna() & P.index.isin(nt_all)
                     allr += list(np.log2(P.loc[both, la] / P.loc[both, lb_]).replace([np.inf, -np.inf], np.nan).dropna())
                 if allr:
-                    ax.hist(allr, bins=30, color=fcolor[f], alpha=.8)
+                    ax.hist(allr, bins=30 if np.ptp(allr) > 1e-9 else 1, color=fcolor[f], alpha=.8)
                 ax.axvline(0, color="k", lw=.8)
                 ax.set_title(f"{FACT_NAME[f]}: {va}→{vb}", fontsize=9)
                 ax.set_xlabel("log2(time A / time B)")
@@ -932,9 +1016,10 @@ def main():
 
     with section("35 heatmap speedup từng instance x cặp"):
         cols_, names_ = {}, []
-        for f, (va, vb, prs) in fpairs.items():
+        for pk, (va, vb, prs) in fpairs.items():
+            f = FK[pk]
             for la, lb_ in prs:
-                nm = f"{f}:{ctx(la, f)}"
+                nm = f"{pk}:{ctx(la, f, lb_)}"
                 cols_[nm] = np.log2(P[la] / P[lb_]).replace([np.inf, -np.inf], np.nan)
         if cols_:
             H = pd.DataFrame(cols_)
@@ -968,14 +1053,15 @@ def main():
         ax.set_xlabel("Số instance giải tối ưu")
         ax.set_ylabel("Thời gian (s, log)")
         ax.set_title(title, fontsize=9)
-        ax.legend(fontsize=6, ncol=2)
+        ax.legend(fontsize=6, ncol=max(2, int(np.ceil(n_cfg / 14))))
         if own:
             out.fig(fig, name, title)
 
     with section("36 cactus"):
         cactus(configs, "Cactus - tất cả cấu hình", "cactus_all")
         cactus(list(summ_all.index[:min(6, n_cfg)]), "Cactus - 6 cấu hình tốt nhất", "cactus_top6")
-        for key, vals in [("enc", sorted({fx[c]["enc"] for c in cnf_cfg})), ("mode", ["plain", "incremental"])]:
+        for key, vals in [("enc", sorted({fx[c]["enc"] for c in cnf_cfg})), ("mode", ["plain", "incremental"]),
+                          ("im", sorted({fx[c]["im"] for c in cnf_cfg if fx[c]["im"]}))]:
             for v in vals:
                 cc = [c for c in cnf_cfg if fx[c][key] == v]
                 if cc and len(cc) < len(cnf_cfg):
@@ -984,16 +1070,16 @@ def main():
             cc = [c for c in cnf_cfg if fx[c]["sym"] == s_]
             if cc and len(cc) < len(cnf_cfg):
                 cactus(cc, f"Cactus - nhóm {s_}", f"cactus_{s_}")
-        if fpairs:
-            fig, axs = plt.subplots(1, len(fpairs), figsize=(6.5 * len(fpairs), 5.5), squeeze=False)
-            for ax, (f, (va, vb, prs)) in zip(axs[0], fpairs.items()):
-                vc = {va: "tab:blue", vb: "tab:orange"}
+        if fvals:
+            fig, axs = plt.subplots(1, len(fvals), figsize=(6.5 * len(fvals), 5.5), squeeze=False)
+            for ax, (f, fv) in zip(axs[0], fvals.items()):
+                vc = dict(zip(fv, TAB10))
                 for c in cnf_cfg:
                     if fx[c][f] in vc:
                         d = np.sort(df[(df.label == c) & df.solved]["wall"].to_numpy())
                         ax.plot(np.arange(1, len(d) + 1), d, color=vc[fx[c][f]], lw=1.2, alpha=.8)
-                ax.plot([], [], color="tab:blue", label=f"{va}")
-                ax.plot([], [], color="tab:orange", label=f"{vb}")
+                for v_, c_ in vc.items():
+                    ax.plot([], [], color=c_, label=f"{v_}")
                 ax.set_yscale("log")
                 ax.legend()
                 ax.set_title(f"{FACT_NAME[f]}", fontsize=9)
@@ -1003,10 +1089,10 @@ def main():
             out.fig(fig, "cactus_by_factor_color", "Cactus tô màu theo yếu tố")
 
     with section("37 virtual best theo nhóm yếu tố"):
-        fig, axs = plt.subplots(1, max(1, len(fpairs)), figsize=(5.5 * max(1, len(fpairs)), 5), squeeze=False)
+        fig, axs = plt.subplots(1, max(1, len(fvals)), figsize=(5.5 * max(1, len(fvals)), 5), squeeze=False)
         rows = []
-        for ax, (f, (va, vb, prs)) in zip(axs[0], fpairs.items()):
-            for v, c0 in [(va, "tab:blue"), (vb, "tab:orange")]:
+        for ax, (f, fv) in zip(axs[0], fvals.items()):
+            for v, c0 in zip(fv, TAB10):
                 cc = [c for c in cnf_cfg if fx[c][f] == v]
                 t = P[cc].where(S[cc]).min(axis=1).dropna().sort_values().to_numpy()
                 ax.step(t, np.arange(1, len(t) + 1), where="post", color=c0, label=f"VBS[{f}={v}]")
@@ -1024,11 +1110,11 @@ def main():
     with section("38 plain vs incremental chi tiết"):
         if "mode" in fpairs:
             _, _, prs = fpairs["mode"]
-            rows = [dict(config=ctx(la, "mode"), time_plain=P.loc[:, la].sum(), time_inc=P.loc[:, lb_].sum(),
+            rows = [dict(config=ctx(la, "mode", lb_), time_plain=P.loc[:, la].sum(), time_inc=P.loc[:, lb_].sum(),
                          total_h_plain=P[la].sum() / 3600, total_h_inc=P[lb_].sum() / 3600) for la, lb_ in prs]
             out.add("38_plain_vs_inc_total", f"Tổng thời gian (timeout = {TL}s) plain vs incremental theo từng ngữ cảnh",
                     pd.DataFrame(rows).set_index("config"), {"total_h_plain": "min", "total_h_inc": "min"})
-            labs = [ctx(la, "mode") for la, _ in prs]
+            labs = [ctx(la, "mode", lb_) for la, lb_ in prs]
             x = np.arange(len(prs))
             fig, ax = plt.subplots(figsize=(max(7, 1.2 * len(prs) + 2), 5))
             ax.bar(x - .2, [P[la].sum() / 3600 for la, _ in prs], .4, label="plain", color="tab:blue")
@@ -1054,7 +1140,7 @@ def main():
         ax.set_xscale("log")
         ax.set_xlabel("Ngân sách thời gian (s)")
         ax.set_ylabel("Số instance giải được")
-        ax.legend(fontsize=6, ncol=2)
+        ax.legend(fontsize=6, ncol=max(2, int(np.ceil(n_cfg / 14))))
         ax.set_title("Solved vs time budget")
         out.fig(fig, "solved_vs_budget", "Solved vs time budget")
         fig, ax = plt.subplots(figsize=(max(6, 1.1 * len(bud) + 2), max(4, 0.4 * n_cfg + 1.5)))
@@ -1082,7 +1168,7 @@ def main():
         ax.set_xlabel("τ (thời gian ≤ τ × tốt nhất)")
         ax.set_ylabel("Tỉ lệ instance")
         ax.set_title("Performance profile (Dolan–Moré)")
-        ax.legend(fontsize=6, ncol=2)
+        ax.legend(fontsize=6, ncol=max(2, int(np.ceil(n_cfg / 14))))
         out.fig(fig, "performance_profile", "Performance profile")
 
     with section("41 bar tổng hợp"):
@@ -1139,7 +1225,7 @@ def main():
         ax.set_xscale("log")
         ax.set_xlabel("Thời gian (s)")
         ax.set_ylabel("ECDF (timeout = TL)")
-        ax.legend(fontsize=6, ncol=2)
+        ax.legend(fontsize=6, ncol=max(2, int(np.ceil(n_cfg / 14))))
         ax.set_title("ECDF thời gian")
         out.fig(fig, "ecdf_time", "ECDF thời gian")
 
@@ -1238,7 +1324,7 @@ def main():
                 ax.set_yscale("log")
                 ax.set_xlabel(col)
                 ax.set_ylabel("Thời gian (s)")
-            axs[0].legend(fontsize=6, ncol=2)
+            axs[0].legend(fontsize=6, ncol=max(2, int(np.ceil(n_cfg / 14))))
             out.fig(fig, "scatter_size_vs_time", "Kích thước vs thời gian")
 
     with section("47 encode vs solve + conflicts"):

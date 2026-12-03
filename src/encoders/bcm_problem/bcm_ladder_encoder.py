@@ -25,8 +25,8 @@ class BCMLadderEncoder(BCMEncoder):
     def __init__(
         self,
         bcm_problem: BCMProblem,
-        break_translation: bool = True,
-        break_reflection: bool = True,
+        break_translation: bool = False,
+        break_reflection: bool = False,
     ):
         # Hai cờ phá đối xứng được lớp cha BCMEncoder lưu (self.break_translation,
         # self.break_reflection):

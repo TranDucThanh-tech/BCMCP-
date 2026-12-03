@@ -1,7 +1,7 @@
-﻿V,ladder-inc,ladder-inc+ref,ladder-inc+tran,ladder-inc+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc,order-inc+ref,order-inc+tran,order-inc+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,cpsat
-20.00-21.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-21.00-21.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-21.00-40.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-50.00-60.00 (n=8),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-70.00-90.00 (n=9),3,2,3,2,3,2,3,2,3,2,3,2,2,2,2,2,4
-100.0-120.0 (n=9),6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6
+﻿V,ladder-inc+o,ladder-inc+o+ref,ladder-inc+o+tran,ladder-inc+o+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc+o,order-inc+o+ref,order-inc+o+tran,order-inc+o+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,order_2-inc+o,order_2-inc+o+ref,order_2-inc+o+tran,order_2-inc+o+tran+ref,order_2-inc+x,order_2-inc+x+ref,order_2-inc+x+tran,order_2-inc+x+tran+ref,seq-inc+o,seq-inc+o+ref,seq-inc+o+tran,seq-inc+o+tran+ref,seq-inc+x,seq-inc+x+ref,seq-inc+x+tran,seq-inc+x+tran+ref,cpsat
+20.00-21.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+21.00-21.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+21.00-40.00 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+50.00-60.00 (n=8),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+70.00-90.00 (n=9),3,2,3,2,3,2,3,2,3,2,3,2,2,2,2,2,3,2,3,2,4,4,5,4,3,2,3,3,4,4,4,4,4
+100.0-120.0 (n=9),6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6

@@ -1,7 +1,7 @@
-﻿dens,ladder-inc,ladder-inc+ref,ladder-inc+tran,ladder-inc+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc,order-inc+ref,order-inc+tran,order-inc+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,cpsat
-0.1000-0.1105 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-0.1106-0.1937 (n=9),1,0,1,0,1,0,1,0,1,0,1,0,0,0,0,0,1
-0.1943-0.2033 (n=9),4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
-0.2068-0.2438 (n=8),4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,5
-0.4467-0.4857 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-0.4857-0.4857 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+﻿dens,ladder-inc+o,ladder-inc+o+ref,ladder-inc+o+tran,ladder-inc+o+tran+ref,ladder-pla,ladder-pla+ref,ladder-pla+tran,ladder-pla+tran+ref,order-inc+o,order-inc+o+ref,order-inc+o+tran,order-inc+o+tran+ref,order-pla,order-pla+ref,order-pla+tran,order-pla+tran+ref,order_2-inc+o,order_2-inc+o+ref,order_2-inc+o+tran,order_2-inc+o+tran+ref,order_2-inc+x,order_2-inc+x+ref,order_2-inc+x+tran,order_2-inc+x+tran+ref,seq-inc+o,seq-inc+o+ref,seq-inc+o+tran,seq-inc+o+tran+ref,seq-inc+x,seq-inc+x+ref,seq-inc+x+tran,seq-inc+x+tran+ref,cpsat
+0.1000-0.1105 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+0.1106-0.1937 (n=9),1,0,1,0,1,0,1,0,1,0,1,0,0,0,0,0,1,0,1,0,1,1,2,1,1,0,1,1,1,1,1,1,1
+0.1943-0.2033 (n=9),4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
+0.2068-0.2438 (n=8),4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,5,5,5,5,4,4,4,4,5,5,5,5,5
+0.4467-0.4857 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+0.4857-0.4857 (n=9),0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
