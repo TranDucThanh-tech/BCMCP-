@@ -2,6 +2,7 @@ from src.bcm.bcm_problem import BCMProblem
 from src.encoders.bcm_problem.bcm_encoder import BCMEncoder
 from src.encoders.bcm_problem.bcm_encoder_factory import BCMEncoderFactory
 from src.encoders.cardinality.order_encoder import OrderEncoder
+from src.graph.vertex import Vertex
 
 
 @BCMEncoderFactory.register("order_2")
@@ -47,11 +48,14 @@ class BCMOrder2Encoder(BCMEncoder):
         self.order: dict[int, list[int]] = {}
         self.cardinality_encoder = OrderEncoder(self.vm)
         self.graph = bcm_problem.get_graph()
-        self.span = bcm_problem.get_span()          # horizon = UB
-        self.weight: dict[int, int] = {v.id: v.weight for v in self.graph.get_vertices()}
+        self.span = bcm_problem.get_span()  # horizon = UB
+        self.weight: dict[int, int] = {
+            v.id: v.weight for v in self.graph.get_vertices()
+        }
 
     # ------------------------------------------------------------------ vertices
     def encode_vertex_constraint(self) -> list[list[int]]:
+        """Require exactly one ending color for each vertex."""
         clauses: list[list[int]] = []
 
         for vertex in self.graph.get_vertices():
@@ -90,7 +94,9 @@ class BCMOrder2Encoder(BCMEncoder):
             return None
         return max(
             range(len(edges)),
-            key=lambda i: edges[i][2] + self.weight[edges[i][0]] + self.weight[edges[i][1]],
+            key=lambda i: (
+                edges[i][2] + self.weight[edges[i][0]] + self.weight[edges[i][1]]
+            ),
         )
 
     def _forbidden_labels(self, edges) -> dict[int, set[int]]:
@@ -119,7 +125,9 @@ class BCMOrder2Encoder(BCMEncoder):
         `_before_clauses`, không đi qua nhánh dùng X ở trên.
         """
         if not self.order:
-            raise RuntimeError("gọi encode_vertex_constraint() trước encode_distance_constraint()")
+            raise RuntimeError(
+                "gọi encode_vertex_constraint() trước encode_distance_constraint()"
+            )
 
         span = self.span
         clauses: list[list[int]] = []
@@ -129,7 +137,9 @@ class BCMOrder2Encoder(BCMEncoder):
         sym_idx = self._symmetry_edge_index(edges)
         if sym_idx is not None:
             a, b, e = edges[sym_idx]
-            clauses.extend(self._before_clauses(a, b, e))    # [] trong list nghĩa là UNSAT
+            clauses.extend(
+                self._before_clauses(a, b, e)
+            )  # [] trong list nghĩa là UNSAT
 
         rest = [x for i, x in enumerate(edges) if i != sym_idx]
         forbidden = self._forbidden_labels(rest)
@@ -151,13 +161,13 @@ class BCMOrder2Encoder(BCMEncoder):
 
             for label in range(wr, span + 1):
                 if label in f_r:
-                    continue                                # đã bị unit clause cấm
+                    continue  # đã bị unit clause cấm
                 clause = [-self.get_var(("X", r, label))]
                 upper = label + d_ro - 1
                 lower = label - d_or
-                if upper < span:            # G_{o,label+d_ro} còn là biến
+                if upper < span:  # G_{o,label+d_ro} còn là biến
                     clause.append(-self._le(o, upper))
-                if lower >= wo:             # ¬G_{o,...} còn là biến
+                if lower >= wo:  # ¬G_{o,...} còn là biến
                     clause.append(self._le(o, lower))
                 clauses.append(clause)
 
@@ -186,7 +196,7 @@ class BCMOrder2Encoder(BCMEncoder):
             la = self._ge_or_const(a, t - d)
             lb = self._ge_or_const(b, t)
             if la is False or lb is True:
-                continue                              # mệnh đề luôn đúng
+                continue  # mệnh đề luôn đúng
             clause: list[int] = []
             if la is not True:
                 clause.append(-la)
@@ -221,20 +231,21 @@ class BCMOrder2Encoder(BCMEncoder):
         incremental_mode = "x"    : ¬X[v, c] với mọi v, c = max(k+1, w) .. span.
         """
         if k >= self.span:
-            return []                   # không cần ràng buộc thêm
+            return []  # không cần ràng buộc thêm
 
         lits: list[int] = []
         for vertex in self.graph.get_vertices():
             if k < vertex.weight:
-                return None             # đỉnh này không thể kết thúc <= k
+                return None  # đỉnh này không thể kết thúc <= k
             if self.incremental_mode == "order":
                 lits.append(self._le(vertex.id, k))
             else:
-                for c in range(k + 1, self.span + 1):    # k >= w nên c > w
+                for c in range(k + 1, self.span + 1):  # k >= w nên c > w
                     lits.append(-self.get_var(("X", vertex.id, c)))
         return lits
 
     def decode_ends(self, model: set[int]) -> dict[int, int]:
+        """Decode true assignment variables into vertex ending colors."""
         ends: dict[int, int] = {}
         for vertex in self.graph.get_vertices():
             for c in range(vertex.weight, self.span + 1):
@@ -252,7 +263,7 @@ class BCMOrder2Encoder(BCMEncoder):
             raise ValueError(
                 f"ge(v={vertex_id}, {label}) không phải biến: nhãn hợp lệ {w + 1}..{self.span}"
             )
-        return self.order[vertex_id][label - w]        # order[i] = G_{i+1}
+        return self.order[vertex_id][label - w]  # order[i] = G_{i+1}
 
     def _le(self, vertex_id: int, label: int) -> int:
         """Literal cho 'label(v) <= label' = NOT G_{label-w+2},
@@ -263,8 +274,8 @@ class BCMOrder2Encoder(BCMEncoder):
                 f"le(v={vertex_id}, {label}) không phải biến: nhãn hợp lệ {w}..{self.span - 1} "
                 f"(ngoài khoảng này là hằng True/False, cần xử lý ở nơi gọi)"
             )
-        return -self.order[vertex_id][label - w + 1]   # order[i] = G_{i+1}
+        return -self.order[vertex_id][label - w + 1]  # order[i] = G_{i+1}
 
-    def le(self, vertex, label: int) -> int:
-        """Giữ chữ ký cũ (nhận đối tượng đỉnh) cho code bên ngoài."""
+    def le(self, vertex: Vertex, label: int) -> int:
+        """Return the literal representing that a vertex ends by a label."""
         return self._le(vertex.id, label)

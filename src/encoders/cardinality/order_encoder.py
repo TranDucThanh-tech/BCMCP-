@@ -1,16 +1,13 @@
-from typing import Hashable
+from collections.abc import Hashable
 
-from src.encoders.cardinality.cardinality_encoder import (
-    CardinalityEncoder
-)
+from src.encoders.cardinality.cardinality_encoder import CardinalityEncoder
+
 
 class OrderEncoder(CardinalityEncoder):
-    def encode_amo( 
-        self,
-        keys: list[Hashable]
-    ) -> list[list[int]]:
+    def encode_amo(self, keys: list[Hashable]) -> list[list[int]]:
+        """Encode an at-most-one constraint using order variables."""
         size = len(keys)
-        
+
         if size == 0:
             return [[]]
 
@@ -41,6 +38,7 @@ class OrderEncoder(CardinalityEncoder):
         self,
         keys: list[Hashable],
     ) -> list[list[int]]:
+        """Encode exactly one selected key using order variables."""
         size = len(keys)
 
         if size == 0:

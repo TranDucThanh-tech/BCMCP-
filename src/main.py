@@ -4,6 +4,7 @@ Ví dụ:
     python main.py --data data/
     python main.py --data data/*.col --csv density.csv
 """
+
 import argparse
 import csv
 import glob
@@ -31,7 +32,9 @@ def expand_paths(patterns):
         found = []
         for cand in candidates:
             if os.path.isdir(cand):
-                found = glob.glob(os.path.join(cand, "*.col")) + glob.glob(os.path.join(cand, "*.txt"))
+                found = glob.glob(os.path.join(cand, "*.col")) + glob.glob(
+                    os.path.join(cand, "*.txt")
+                )
             else:
                 found = glob.glob(cand)
             if found:
@@ -62,7 +65,7 @@ class ConnectedComponents:
 
     def _find(self, x):
         while self.parent[x] != x:
-            self.parent[x] = self.parent[self.parent[x]]   # path halving
+            self.parent[x] = self.parent[self.parent[x]]  # path halving
             x = self.parent[x]
         return x
 
@@ -75,9 +78,11 @@ class ConnectedComponents:
         self.parent[rb] = ra
         self.size[ra] += self.size[rb]
 
-    def sizes(self):
+    def sizes(self) -> list[int]:
         """Kích thước các thành phần, giảm dần."""
-        return sorted((self.size[v] for v, p in self.parent.items() if v == p), reverse=True)
+        return sorted(
+            (self.size[v] for v, p in self.parent.items() if v == p), reverse=True
+        )
 
 
 def unique_edges(edges):
@@ -128,10 +133,15 @@ def analyze(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Tính density và số thành phần liên thông của các đồ thị trong dataset")
-    parser.add_argument("--data", nargs="+", default=["data/"],
-                        help="file, thư mục hoặc glob pattern")
-    parser.add_argument("--csv", default=None, help="lưu kết quả ra file CSV (tuỳ chọn)")
+    parser = argparse.ArgumentParser(
+        description="Tính density và số thành phần liên thông của các đồ thị trong dataset"
+    )
+    parser.add_argument(
+        "--data", nargs="+", default=["data/"], help="file, thư mục hoặc glob pattern"
+    )
+    parser.add_argument(
+        "--csv", default=None, help="lưu kết quả ra file CSV (tuỳ chọn)"
+    )
     args = parser.parse_args()
 
     files = expand_paths(args.data)
@@ -139,27 +149,35 @@ def main():
     for path in files:
         try:
             rows.append(analyze(path))
-        except Exception as exc:                          # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             print(f"Bỏ qua {path}: {exc}", file=sys.stderr)
 
     if not rows:
         raise SystemExit("Không đọc được đồ thị nào.")
 
     line = "-" * 87
-    print(f"{'Instance':<28}{'|V|':>7}{'|E|':>9}{'Density':>10}{'AvgDeg':>9}{'MaxDeg':>8}"
-          f"{'Comp':>6}{'Largest':>9}{'Single':>8}")
+    print(
+        f"{'Instance':<28}{'|V|':>7}{'|E|':>9}{'Density':>10}{'AvgDeg':>9}{'MaxDeg':>8}"
+        f"{'Comp':>6}{'Largest':>9}{'Single':>8}"
+    )
     print(line)
     for r in rows:
-        print(f"{r['instance']:<28}{r['V']:>7}{r['E']:>9}{r['density']:>10.4f}"
-              f"{r['avg_degree']:>9.2f}{r['max_degree']:>8}"
-              f"{r['components']:>6}{r['largest_component']:>9}{r['singletons']:>8}")
+        print(
+            f"{r['instance']:<28}{r['V']:>7}{r['E']:>9}{r['density']:>10.4f}"
+            f"{r['avg_degree']:>9.2f}{r['max_degree']:>8}"
+            f"{r['components']:>6}{r['largest_component']:>9}{r['singletons']:>8}"
+        )
     print(line)
 
     dens = [r["density"] for r in rows]
     disconnected = sum(1 for r in rows if r["components"] > 1)
-    print(f"Số đồ thị: {len(rows)} | density nhỏ nhất {min(dens):.4f} | "
-          f"lớn nhất {max(dens):.4f} | trung bình {sum(dens) / len(dens):.4f}")
-    print(f"Đồ thị liên thông: {len(rows) - disconnected} | không liên thông: {disconnected}")
+    print(
+        f"Số đồ thị: {len(rows)} | density nhỏ nhất {min(dens):.4f} | "
+        f"lớn nhất {max(dens):.4f} | trung bình {sum(dens) / len(dens):.4f}"
+    )
+    print(
+        f"Đồ thị liên thông: {len(rows) - disconnected} | không liên thông: {disconnected}"
+    )
 
     if args.csv:
         csv_dir = os.path.dirname(args.csv)

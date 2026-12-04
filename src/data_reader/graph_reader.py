@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import ClassVar
 
 from src.graph.graph import Graph
 from src.graph.vertex import Vertex
@@ -24,8 +25,8 @@ class GraphReader:
     trị đó được ưu tiên hơn giá trị mặc định.
     """
 
-    _BAND_TYPES = {"band"}
-    _COL_TYPES = {"edge", "col", "edges"}
+    _BAND_TYPES: ClassVar[set[str]] = {"band"}
+    _COL_TYPES: ClassVar[set[str]] = {"edge", "col", "edges"}
 
     def __init__(
         self,
@@ -38,10 +39,14 @@ class GraphReader:
         self._default_edge_weight = default_edge_weight
 
     def read(self) -> Graph:
+        """Parse the configured graph file and return its graph.
+
+        Raises:
+            FileNotFoundError: If the configured path is not a file.
+            ValueError: If the file contains invalid or inconsistent data.
+        """
         if not self._file_path.is_file():
-            raise FileNotFoundError(
-                f"File not found: {self._file_path}"
-            )
+            raise FileNotFoundError(f"File not found: {self._file_path}")
 
         vertex_weights: dict[int, int] = {}
         edge_records: list[tuple[int, int, int]] = []
@@ -50,17 +55,14 @@ class GraphReader:
         expected_edges = None
         graph_type = None
 
-        with self._file_path.open(
-            "r",
-            encoding="utf-8"
-        ) as file:
+        with self._file_path.open("r", encoding="utf-8") as file:
             for line_number, raw_line in enumerate(file, start=1):
                 line = raw_line.strip()
 
                 if not line or line.startswith("#"):
                     continue
 
-                if line.startswith("%"):   # một số file .col kết thúc bằng '%'
+                if line.startswith("%"):  # một số file .col kết thúc bằng '%'
                     continue
 
                 parts = line.split()
@@ -78,60 +80,44 @@ class GraphReader:
 
                         graph_type = parts[1].lower()
                         if graph_type not in self._BAND_TYPES | self._COL_TYPES:
-                            raise ValueError(
-                                f"Unsupported graph type: {parts[1]}"
-                            )
+                            raise ValueError(f"Unsupported graph type: {parts[1]}")
 
                         if expected_vertices is not None:
-                            raise ValueError(
-                                "Duplicate graph header."
-                            )
+                            raise ValueError("Duplicate graph header.")
 
                         expected_vertices = int(parts[2])
                         expected_edges = int(parts[3])
 
                         if expected_vertices <= 0:
-                            raise ValueError(
-                                "Vertex count must be positive."
-                            )
+                            raise ValueError("Vertex count must be positive.")
 
                         if expected_edges < 0:
-                            raise ValueError(
-                                "Edge count must be non-negative."
-                            )
+                            raise ValueError("Edge count must be non-negative.")
 
                     elif record_type == "n":
                         if len(parts) != 3:
-                            raise ValueError(
-                                "Expected format: n vertex_id weight"
-                            )
+                            raise ValueError("Expected format: n vertex_id weight")
 
                         vertex_id = int(parts[1])
                         weight = int(parts[2])
 
                         if vertex_id <= 0:
-                            raise ValueError(
-                                "Vertex ID must be positive."
-                            )
+                            raise ValueError("Vertex ID must be positive.")
 
                         if weight <= 0:
-                            raise ValueError(
-                                "Vertex weight must be positive."
-                            )
+                            raise ValueError("Vertex weight must be positive.")
 
                         if vertex_id in vertex_weights:
-                            raise ValueError(
-                                f"Duplicate vertex: {vertex_id}"
-                            )
+                            raise ValueError(f"Duplicate vertex: {vertex_id}")
 
                         vertex_weights[vertex_id] = weight
 
                     elif record_type == "e":
-                        if len(parts) == 3:          # .col: e u v
+                        if len(parts) == 3:  # .col: e u v
                             u = int(parts[1])
                             v = int(parts[2])
                             weight = self._default_edge_weight
-                        elif len(parts) == 4:        # band: e u v weight
+                        elif len(parts) == 4:  # band: e u v weight
                             u = int(parts[1])
                             v = int(parts[2])
                             weight = int(parts[3])
@@ -141,26 +127,19 @@ class GraphReader:
                             )
 
                         if u <= 0 or v <= 0:
-                            raise ValueError(
-                                "Vertex IDs must be positive."
-                            )
+                            raise ValueError("Vertex IDs must be positive.")
 
                         if weight < 0:
-                            raise ValueError(
-                                "Edge weight must be non-negative."
-                            )
+                            raise ValueError("Edge weight must be non-negative.")
 
                         edge_records.append((u, v, weight))
 
                     else:
-                        raise ValueError(
-                            f"Unknown record type: {record_type}"
-                        )
+                        raise ValueError(f"Unknown record type: {record_type}")
 
                 except (ValueError, IndexError) as exc:
                     raise ValueError(
-                        f"Invalid data at line {line_number}: "
-                        f"{line}\nReason: {exc}"
+                        f"Invalid data at line {line_number}: {line}\nReason: {exc}"
                     ) from exc
 
         if expected_vertices is None:
@@ -175,14 +154,12 @@ class GraphReader:
             # Định dạng band: kiểm tra chặt như cũ.
             if len(edge_records) != expected_edges:
                 raise ValueError(
-                    f"Expected {expected_edges} edges, "
-                    f"but found {len(edge_records)}."
+                    f"Expected {expected_edges} edges, but found {len(edge_records)}."
                 )
 
             if set(vertex_weights) != expected_ids:
                 raise ValueError(
-                    "Vertex IDs must be exactly "
-                    f"1 through {expected_vertices}."
+                    f"Vertex IDs must be exactly 1 through {expected_vertices}."
                 )
         else:
             # Định dạng .col: đỉnh không khai báo dùng trọng số mặc định.
@@ -197,19 +174,12 @@ class GraphReader:
 
         for u, v, _ in edge_records:
             if u not in expected_ids or v not in expected_ids:
-                raise ValueError(
-                    f"Edge ({u}, {v}) references an invalid vertex."
-                )
+                raise ValueError(f"Edge ({u}, {v}) references an invalid vertex.")
 
         graph = Graph()
 
         for vertex_id in range(1, expected_vertices + 1):
-            graph.add_vertex(
-                Vertex(
-                    id=vertex_id,
-                    weight=vertex_weights[vertex_id]
-                )
-            )
+            graph.add_vertex(Vertex(id=vertex_id, weight=vertex_weights[vertex_id]))
 
         # File .col thường liệt kê cạnh trùng (cả u-v lẫn v-u): gộp lại,
         # giữ trọng số lớn nhất. Bỏ qua self-loop.

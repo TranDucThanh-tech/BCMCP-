@@ -1,5 +1,5 @@
+from collections.abc import Hashable
 from dataclasses import dataclass
-from typing import Hashable
 
 
 @dataclass(frozen=True)
@@ -13,5 +13,6 @@ class Variable:
     key:
         Thông tin nhận diện biến trong bài toán.
     """
+
     id: int
     key: Hashable

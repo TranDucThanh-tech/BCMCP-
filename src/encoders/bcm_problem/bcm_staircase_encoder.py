@@ -42,8 +42,10 @@ class BCMStaircaseEncoder(BCMEncoder):
             raise ValueError(f"width phải là 'vary' hoặc 'fixed', nhận được {width!r}")
         self.width = width
         self.graph = bcm_problem.get_graph()
-        self.span = bcm_problem.get_span()          # horizon = UB
-        self.weight: dict[int, int] = {v.id: v.weight for v in self.graph.get_vertices()}
+        self.span = bcm_problem.get_span()  # horizon = UB
+        self.weight: dict[int, int] = {
+            v.id: v.weight for v in self.graph.get_vertices()
+        }
 
         # n_v: số nhãn khả dĩ của v
         self.n: dict[int, int] = {}
@@ -53,7 +55,7 @@ class BCMStaircaseEncoder(BCMEncoder):
             self.n[vid] = self.span - w + 1
 
         self.k: dict[int, int] = self._compute_block_width()
-        self._diff_defined: set[tuple] = set()      # các biến hiệu D đã được định nghĩa
+        self._diff_defined: set[tuple] = set()  # các biến hiệu D đã được định nghĩa
 
     # ------------------------------------------------------------------ setup
     def _unique_edges(self) -> list[tuple[int, int, int]]:
@@ -76,7 +78,7 @@ class BCMStaircaseEncoder(BCMEncoder):
 
         k: dict[int, int] = {}
         for vid, nd in need.items():
-            if nd == 0:                              # đỉnh cô lập: một khối duy nhất
+            if nd == 0:  # đỉnh cô lập: một khối duy nhất
                 raw = self.n[vid]
             elif self.width == "fixed":
                 raw = k_global
@@ -89,7 +91,9 @@ class BCMStaircaseEncoder(BCMEncoder):
     def _xp(self, vertex_id: int, p: int) -> int:
         """x[v,p] = [end_v = w_v + p - 1], 1 <= p <= n_v."""
         if not 1 <= p <= self.n[vertex_id]:
-            raise ValueError(f"x(v={vertex_id}, p={p}) ngoài miền 1..{self.n[vertex_id]}")
+            raise ValueError(
+                f"x(v={vertex_id}, p={p}) ngoài miền 1..{self.n[vertex_id]}"
+            )
         return self.get_var(("X", vertex_id, p))
 
     def _range_var(self, vertex_id: int, lo: int, hi: int) -> int:
@@ -132,9 +136,13 @@ class BCMStaircaseEncoder(BCMEncoder):
         clauses: list[list[int]] = []
         for p in range(n - 1, 1, -1):
             label = w + p - 1
-            clauses.extend(self._or_def(self.ge(vertex_id, label),
-                                        self._xp(vertex_id, p),
-                                        self.ge(vertex_id, label + 1)))
+            clauses.extend(
+                self._or_def(
+                    self.ge(vertex_id, label),
+                    self._xp(vertex_id, p),
+                    self.ge(vertex_id, label + 1),
+                )
+            )
         return clauses
 
     # ------------------------------------------------------------------ vertices
@@ -168,8 +176,12 @@ class BCMStaircaseEncoder(BCMEncoder):
             for p in range(bs + 1, be):
                 left = self._range_var(vertex_id, bs, p)
                 right = self._range_var(vertex_id, p + 1, be)
-                clauses += [[-left, -right], [-left, block],
-                            [-right, block], [-block, left, right]]
+                clauses += [
+                    [-left, -right],
+                    [-left, block],
+                    [-right, block],
+                    [-block, left, right],
+                ]
         return clauses
 
     def _exactly_one(self, vertex_id: int, lits: list[int]) -> list[list[int]]:
@@ -207,12 +219,13 @@ class BCMStaircaseEncoder(BCMEncoder):
         return clauses
 
     # ------------------------------------------------------------------ window
-    def _piece_lit(self, vertex_id: int, lo: int, hi: int, bs: int, be: int,
-                   out: list[list[int]]) -> int:
+    def _piece_lit(
+        self, vertex_id: int, lo: int, hi: int, bs: int, be: int, out: list[list[int]]
+    ) -> int:
         """Literal cho [nhãn ∈ vị trí lo..hi] với [lo..hi] nằm trong khối [bs..be]."""
-        if lo == bs:                                  # tiền tố (gồm cả khối đầy đủ)
+        if lo == bs:  # tiền tố (gồm cả khối đầy đủ)
             return self._range_var(vertex_id, bs, hi)
-        if hi == be:                                  # hậu tố
+        if hi == be:  # hậu tố
             return self._range_var(vertex_id, lo, be)
 
         # nằm giữa khối: D <-> Suf(lo) ∧ ¬Suf(hi+1)
@@ -227,8 +240,9 @@ class BCMStaircaseEncoder(BCMEncoder):
             out.append([-s, -b])
         return s
 
-    def encode_window(self, vertex_id: int, start_label: int, end_label: int,
-                      out: list[list[int]]) -> list[int] | None:
+    def encode_window(
+        self, vertex_id: int, start_label: int, end_label: int, out: list[list[int]]
+    ) -> list[int] | None:
         """Tách cửa sổ nhãn [start, end] (cắt vào [w, span]) thành các mảnh,
         trả về danh sách literal; nhãn của v ∈ cửa sổ <=> OR các literal.
         None nếu cửa sổ rỗng. Các mệnh đề định nghĩa biến hiệu (nếu có) được đẩy vào `out`."""
@@ -251,6 +265,7 @@ class BCMStaircaseEncoder(BCMEncoder):
 
     # ------------------------------------------------------------------ edges
     def encode_distance_constraint(self) -> list[list[int]]:
+        """Encode edge-distance restrictions using forbidden intervals."""
         clauses: list[list[int]] = []
         span = self.span
         edges = self._unique_edges()
@@ -298,7 +313,9 @@ class BCMStaircaseEncoder(BCMEncoder):
 
         edges = self._unique_edges()
         if edges:
-            a, b, e = max(edges, key=lambda x: x[2] + self.weight[x[0]] + self.weight[x[1]])
+            a, b, e = max(
+                edges, key=lambda x: x[2] + self.weight[x[0]] + self.weight[x[1]]
+            )
             wa, wb = self.weight[a], self.weight[b]
             for lb in range(wb, self.span + 1):
                 x_b = self._xp(b, lb - wb + 1)
@@ -331,5 +348,7 @@ class BCMStaircaseEncoder(BCMEncoder):
                     ends[v.id] = v.weight + p - 1
                     break
             else:
-                raise RuntimeError(f"Đỉnh {v.id} không có nhãn nào được gán trong model")
+                raise RuntimeError(
+                    f"Đỉnh {v.id} không có nhãn nào được gán trong model"
+                )
         return ends

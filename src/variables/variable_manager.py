@@ -1,10 +1,12 @@
-from typing import Hashable
+from collections.abc import Hashable
 
 from src.variables.variable import Variable
 
 
 class VariableManager:
-    def __init__(self):
+    """Allocate SAT IDs and map them to problem-specific variable keys."""
+
+    def __init__(self) -> None:
         self._next_id = 1
 
         # Ánh xạ từ khóa sang biến
@@ -21,10 +23,7 @@ class VariableManager:
         Nếu đã tồn tại, trả về ID cũ.
         """
         if key not in self._key_to_variable:
-            variable = Variable(
-                id=self._next_id,
-                key=key
-            )
+            variable = Variable(id=self._next_id, key=key)
 
             self._key_to_variable[key] = variable
             self._id_to_variable[self._next_id] = variable
@@ -56,27 +55,20 @@ class VariableManager:
 
         return literal > 0, variable.key
 
-    def decode_model(
-        self,
-        model: list[int]
-    ) -> list[tuple[bool, Hashable]]:
+    def decode_model(self, model: list[int]) -> list[tuple[bool, Hashable]]:
         """
         Giải mã toàn bộ model do SAT Solver trả về.
         """
-        return [
-            self.decode(literal)
-            for literal in model
-            if literal != 0
-        ]
-    
+        return [self.decode(literal) for literal in model if literal != 0]
+
     def decode_list(self, var_ids: list[int] | tuple[int, ...]) -> tuple[Hashable, ...]:
-        return tuple(
-            self.get_variable(var_id).key
-            for var_id in var_ids
-        )
-    
+        """Return the keys corresponding to a sequence of variable IDs."""
+        return tuple(self.get_variable(var_id).key for var_id in var_ids)
+
     def num_variables(self) -> int:
+        """Return the number of allocated SAT variables."""
         return len(self._id_to_variable)
 
     def get_all_variables(self) -> list[Variable]:
+        """Return all allocated variables in ID order."""
         return list(self._id_to_variable.values())

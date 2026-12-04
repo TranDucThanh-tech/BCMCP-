@@ -32,8 +32,10 @@ class BCMOrderOnlyEncoder(BCMEncoder):
     ):
         super().__init__(bcm_problem, break_translation, break_reflection)
         self.graph = bcm_problem.get_graph()
-        self.span = bcm_problem.get_span()          # horizon = UB
-        self.weight: dict[int, int] = {v.id: v.weight for v in self.graph.get_vertices()}
+        self.span = bcm_problem.get_span()  # horizon = UB
+        self.weight: dict[int, int] = {
+            v.id: v.weight for v in self.graph.get_vertices()
+        }
 
     # ------------------------------------------------------------------ vertices
     def encode_vertex_constraint(self) -> list[list[int]]:
@@ -68,7 +70,9 @@ class BCMOrderOnlyEncoder(BCMEncoder):
             return None
         return max(
             range(len(edges)),
-            key=lambda i: edges[i][2] + self.weight[edges[i][0]] + self.weight[edges[i][1]],
+            key=lambda i: (
+                edges[i][2] + self.weight[edges[i][0]] + self.weight[edges[i][1]]
+            ),
         )
 
     def _forbidden_intervals(self, edges) -> dict[int, list[tuple[int, int]]]:
@@ -91,7 +95,7 @@ class BCMOrderOnlyEncoder(BCMEncoder):
             ivs.sort()
             out = [ivs[0]]
             for lo, hi in ivs[1:]:
-                if lo <= out[-1][1] + 1:                    # chồng hoặc kề nhau
+                if lo <= out[-1][1] + 1:  # chồng hoặc kề nhau
                     out[-1] = (out[-1][0], max(out[-1][1], hi))
                 else:
                     out.append((lo, hi))
@@ -117,7 +121,9 @@ class BCMOrderOnlyEncoder(BCMEncoder):
         sym_idx = self._symmetry_edge_index(edges)
         if sym_idx is not None:
             a, b, e = edges[sym_idx]
-            clauses.extend(self._before_clauses(a, b, e))    # [] trong list nghĩa là UNSAT
+            clauses.extend(
+                self._before_clauses(a, b, e)
+            )  # [] trong list nghĩa là UNSAT
 
         rest = [x for i, x in enumerate(edges) if i != sym_idx]
         forbidden = self._forbidden_intervals(rest)
@@ -127,11 +133,11 @@ class BCMOrderOnlyEncoder(BCMEncoder):
             w = self.weight[vid]
             for lo, hi in ivs:
                 clause = []
-                if lo > w:                  # ¬G_lo (G_w luôn True)
+                if lo > w:  # ¬G_lo (G_w luôn True)
                     clause.append(-self.ge(vid, lo))
-                if hi < span:               # G_{hi+1} (G_{span+1} luôn False)
+                if hi < span:  # G_{hi+1} (G_{span+1} luôn False)
                     clause.append(self.ge(vid, hi + 1))
-                clauses.append(clause)      # [] nghĩa là UNSAT (cấm toàn bộ miền)
+                clauses.append(clause)  # [] nghĩa là UNSAT (cấm toàn bộ miền)
 
         for a, b, e in rest:
             # reference là đỉnh weight lớn hơn (giữ nguyên quy ước cũ)
@@ -143,17 +149,17 @@ class BCMOrderOnlyEncoder(BCMEncoder):
 
             for label in range(wr, span + 1):
                 if any(lo <= label <= hi for lo, hi in f_r):
-                    continue                                # đã bị cấm bởi miền
+                    continue  # đã bị cấm bởi miền
                 clause = []
-                if label > wr:                              # ¬G_{r,l}: G_{r,w} luôn True
+                if label > wr:  # ¬G_{r,l}: G_{r,w} luôn True
                     clause.append(-self.ge(r, label))
-                if label < span:                            # G_{r,l+1}: G_{r,span+1} luôn False
+                if label < span:  # G_{r,l+1}: G_{r,span+1} luôn False
                     clause.append(self.ge(r, label + 1))
                 t = label + d_ro
-                if t <= span:                               # G_{o,l+d_ro}
+                if t <= span:  # G_{o,l+d_ro}
                     clause.append(self.ge(o, t))
                 s = label - d_or + 1
-                if s > wo:                                  # ¬G_{o,s}: G_{o,<=w} luôn True
+                if s > wo:  # ¬G_{o,s}: G_{o,<=w} luôn True
                     clause.append(-self.ge(o, s))
                 clauses.append(clause)
 
@@ -182,7 +188,7 @@ class BCMOrderOnlyEncoder(BCMEncoder):
             la = self._ge_or_const(a, t - d)
             lb = self._ge_or_const(b, t)
             if la is False or lb is True:
-                continue                              # mệnh đề luôn đúng
+                continue  # mệnh đề luôn đúng
             clause: list[int] = []
             if la is not True:
                 clause.append(-la)
@@ -217,20 +223,23 @@ class BCMOrderOnlyEncoder(BCMEncoder):
     def span_assumptions(self, k: int) -> list[int] | None:
         """span <= k  <=>  le(v, k) với mọi v."""
         if k >= self.span:
-            return []                       # không cần ràng buộc thêm
+            return []  # không cần ràng buộc thêm
 
         lits: list[int] = []
         for vertex in self.graph.get_vertices():
             if k < vertex.weight:
-                return None                 # đỉnh này không thể kết thúc <= k
+                return None  # đỉnh này không thể kết thúc <= k
             lits.append(self.le(vertex.id, k))
         return lits
 
     def decode_ends(self, model: set[int]) -> dict[int, int]:
         """Nhãn = w + số biến G_{v,c} đúng (chuỗi đơn điệu đảm bảo tính liên tục)."""
         return {
-            v.id: v.weight + sum(
-                1 for c in range(v.weight + 1, self.span + 1) if self.ge(v.id, c) in model
+            v.id: v.weight
+            + sum(
+                1
+                for c in range(v.weight + 1, self.span + 1)
+                if self.ge(v.id, c) in model
             )
             for v in self.graph.get_vertices()
         }

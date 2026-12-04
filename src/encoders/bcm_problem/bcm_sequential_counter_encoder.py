@@ -2,6 +2,7 @@ from src.bcm.bcm_problem import BCMProblem
 from src.encoders.bcm_problem.bcm_encoder import BCMEncoder
 from src.encoders.bcm_problem.bcm_encoder_factory import BCMEncoderFactory
 from src.encoders.cardinality.sequential_counter_encoder import SequentialCounterEncoder
+from src.graph.vertex import Vertex
 
 
 @BCMEncoderFactory.register("sequential_counter")
@@ -48,11 +49,14 @@ class BCMSequentialCounterEncoder(BCMEncoder):
         self.prefix: dict[int, list[int]] = {}
         self.cardinality_encoder = SequentialCounterEncoder(self.vm)
         self.graph = bcm_problem.get_graph()
-        self.span = bcm_problem.get_span()          # horizon = UB
-        self.weight: dict[int, int] = {v.id: v.weight for v in self.graph.get_vertices()}
+        self.span = bcm_problem.get_span()  # horizon = UB
+        self.weight: dict[int, int] = {
+            v.id: v.weight for v in self.graph.get_vertices()
+        }
 
     # ------------------------------------------------------------------ vertices
     def encode_vertex_constraint(self) -> list[list[int]]:
+        """Require exactly one ending color for each vertex."""
         clauses: list[list[int]] = []
 
         for vertex in self.graph.get_vertices():
@@ -62,7 +66,9 @@ class BCMSequentialCounterEncoder(BCMEncoder):
                 )
 
             keys = [("X", vertex.id, c) for c in range(vertex.weight, self.span + 1)]
-            vertex_clauses, prefix = self.cardinality_encoder.encode_exactly_one_with_prefix(keys)
+            vertex_clauses, prefix = (
+                self.cardinality_encoder.encode_exactly_one_with_prefix(keys)
+            )
             clauses.extend(vertex_clauses)
             self.prefix[vertex.id] = prefix
 
@@ -88,7 +94,9 @@ class BCMSequentialCounterEncoder(BCMEncoder):
             return None
         return max(
             range(len(edges)),
-            key=lambda i: edges[i][2] + self.weight[edges[i][0]] + self.weight[edges[i][1]],
+            key=lambda i: (
+                edges[i][2] + self.weight[edges[i][0]] + self.weight[edges[i][1]]
+            ),
         )
 
     def _forbidden_labels(self, edges) -> dict[int, set[int]]:
@@ -116,7 +124,9 @@ class BCMSequentialCounterEncoder(BCMEncoder):
         `_before_clauses`, không đi qua nhánh dùng X ở trên.
         """
         if not self.prefix:
-            raise RuntimeError("gọi encode_vertex_constraint() trước encode_distance_constraint()")
+            raise RuntimeError(
+                "gọi encode_vertex_constraint() trước encode_distance_constraint()"
+            )
 
         span = self.span
         clauses: list[list[int]] = []
@@ -126,7 +136,9 @@ class BCMSequentialCounterEncoder(BCMEncoder):
         sym_idx = self._symmetry_edge_index(edges)
         if sym_idx is not None:
             a, b, e = edges[sym_idx]
-            clauses.extend(self._before_clauses(a, b, e))    # [] trong list nghĩa là UNSAT
+            clauses.extend(
+                self._before_clauses(a, b, e)
+            )  # [] trong list nghĩa là UNSAT
 
         rest = [x for i, x in enumerate(edges) if i != sym_idx]
         forbidden = self._forbidden_labels(rest)
@@ -148,13 +160,13 @@ class BCMSequentialCounterEncoder(BCMEncoder):
 
             for label in range(wr, span + 1):
                 if label in f_r:
-                    continue                                # đã bị unit clause cấm
+                    continue  # đã bị unit clause cấm
                 clause = [-self.get_var(("X", r, label))]
                 upper = label + d_ro - 1
                 lower = label - d_or
-                if upper < span:                            # P(o, upper) còn là biến
+                if upper < span:  # P(o, upper) còn là biến
                     clause.append(-self._le(o, upper))
-                if lower >= wo:                             # dưới weight thì là False
+                if lower >= wo:  # dưới weight thì là False
                     clause.append(self._le(o, lower))
                 clauses.append(clause)
 
@@ -183,7 +195,7 @@ class BCMSequentialCounterEncoder(BCMEncoder):
             la = self._ge_or_const(a, t - d)
             lb = self._ge_or_const(b, t)
             if la is False or lb is True:
-                continue                              # mệnh đề luôn đúng
+                continue  # mệnh đề luôn đúng
             clause: list[int] = []
             if la is not True:
                 clause.append(-la)
@@ -218,20 +230,21 @@ class BCMSequentialCounterEncoder(BCMEncoder):
         incremental_mode = "x"    : ¬X[v, c] với mọi v, c = max(k+1, w) .. span.
         """
         if k >= self.span:
-            return []                   # không cần ràng buộc thêm
+            return []  # không cần ràng buộc thêm
 
         lits: list[int] = []
         for vertex in self.graph.get_vertices():
             if k < vertex.weight:
-                return None             # đỉnh này không thể kết thúc <= k
+                return None  # đỉnh này không thể kết thúc <= k
             if self.incremental_mode == "order":
                 lits.append(self._le(vertex.id, k))
             else:
-                for c in range(k + 1, self.span + 1):    # k >= w nên c > w
+                for c in range(k + 1, self.span + 1):  # k >= w nên c > w
                     lits.append(-self.get_var(("X", vertex.id, c)))
         return lits
 
     def decode_ends(self, model: set[int]) -> dict[int, int]:
+        """Decode true assignment variables into vertex ending colors."""
         ends: dict[int, int] = {}
         for vertex in self.graph.get_vertices():
             for c in range(vertex.weight, self.span + 1):
@@ -264,6 +277,6 @@ class BCMSequentialCounterEncoder(BCMEncoder):
             )
         return -self._le(vertex_id, label - 1)
 
-    def le(self, vertex, label: int) -> int:
-        """Giữ chữ ký cũ (nhận đối tượng đỉnh) cho code bên ngoài."""
+    def le(self, vertex: Vertex, label: int) -> int:
+        """Return the literal representing that a vertex ends by a label."""
         return self._le(vertex.id, label)

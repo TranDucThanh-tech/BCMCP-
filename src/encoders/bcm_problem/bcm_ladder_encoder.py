@@ -34,8 +34,10 @@ class BCMLadderEncoder(BCMEncoder):
         #  - break_reflection: cạnh nặng nhất chỉ mã hóa một chiều "a trước b".
         super().__init__(bcm_problem, break_translation, break_reflection)
         self.graph = bcm_problem.get_graph()
-        self.span = bcm_problem.get_span()          # horizon = UB
-        self.weight: dict[int, int] = {v.id: v.weight for v in self.graph.get_vertices()}
+        self.span = bcm_problem.get_span()  # horizon = UB
+        self.weight: dict[int, int] = {
+            v.id: v.weight for v in self.graph.get_vertices()
+        }
 
     # ------------------------------------------------------------------ vertices
     def encode_vertex_constraint(self) -> list[list[int]]:
@@ -70,7 +72,9 @@ class BCMLadderEncoder(BCMEncoder):
             return None
         return max(
             range(len(edges)),
-            key=lambda i: edges[i][2] + self.weight[edges[i][0]] + self.weight[edges[i][1]],
+            key=lambda i: (
+                edges[i][2] + self.weight[edges[i][0]] + self.weight[edges[i][1]]
+            ),
         )
 
     def _forbidden_intervals(self, edges) -> dict[int, list[tuple[int, int]]]:
@@ -105,6 +109,7 @@ class BCMLadderEncoder(BCMEncoder):
         return any(a <= lo and hi <= b for a, b in ivs)
 
     def encode_distance_constraint(self) -> list[list[int]]:
+        """Encode separation constraints for every edge."""
         clauses: list[list[int]] = []
         span = self.span
         edges = self._unique_edges()
@@ -112,7 +117,7 @@ class BCMLadderEncoder(BCMEncoder):
         sym_idx = self._symmetry_edge_index(edges)
         if sym_idx is not None:
             a, b, e = edges[sym_idx]
-            clauses.extend(self._before_clauses(a, b, e))    # [] nghĩa là UNSAT
+            clauses.extend(self._before_clauses(a, b, e))  # [] nghĩa là UNSAT
 
         rest = [x for i, x in enumerate(edges) if i != sym_idx]
 
@@ -143,7 +148,7 @@ class BCMLadderEncoder(BCMEncoder):
                         clauses.append(c1 + c2)
 
                 if tail:
-                    break                    # các s sau đều thừa
+                    break  # các s sau đều thừa
         return clauses
 
     # ------------------------------------------------------------------ symmetry
@@ -169,7 +174,7 @@ class BCMLadderEncoder(BCMEncoder):
             la = self._ge_or_const(a, t - d)
             lb = self._ge_or_const(b, t)
             if la is False or lb is True:
-                continue                              # mệnh đề luôn đúng
+                continue  # mệnh đề luôn đúng
             clause: list[int] = []
             if la is not True:
                 clause.append(-la)
@@ -200,7 +205,9 @@ class BCMLadderEncoder(BCMEncoder):
         return []
 
     # ------------------------------------------------------------------ window
-    def window_clause(self, vertex_id: int, start_label: int, end_label: int) -> list[int] | None:
+    def window_clause(
+        self, vertex_id: int, start_label: int, end_label: int
+    ) -> list[int] | None:
         """Mệnh đề cho ¬(nhãn của v ∈ [start, end]), cắt vào [w, span]. O(1).
 
         None : luôn đúng (cửa sổ rỗng sau khi cắt).
@@ -212,9 +219,9 @@ class BCMLadderEncoder(BCMEncoder):
             return None
 
         clause = []
-        if start > w:                                  # ¬S_start: nhãn < start
+        if start > w:  # ¬S_start: nhãn < start
             clause.append(-self.ge(vertex_id, start))
-        if end < self.span:                            # S_{end+1}: nhãn > end
+        if end < self.span:  # S_{end+1}: nhãn > end
             clause.append(self.ge(vertex_id, end + 1))
         return clause
 
@@ -234,8 +241,11 @@ class BCMLadderEncoder(BCMEncoder):
     def decode_ends(self, model: set[int]) -> dict[int, int]:
         """Nhãn = w + số biến S_{v,c} đúng (chuỗi ladder đảm bảo S đơn điệu)."""
         return {
-            v.id: v.weight + sum(
-                1 for c in range(v.weight + 1, self.span + 1) if self.ge(v.id, c) in model
+            v.id: v.weight
+            + sum(
+                1
+                for c in range(v.weight + 1, self.span + 1)
+                if self.ge(v.id, c) in model
             )
             for v in self.graph.get_vertices()
         }

@@ -18,6 +18,7 @@ Ví dụ:
     python -m src.experiments.benchmark --data data/ --solvers "cnf:plain+incremental:encoder=order_2,incremental_mode=order+x"
     python -m src.experiments.benchmark --data data/ --set break_translation=0 --solvers cnf:incremental:encoder=ladder
 """
+
 import argparse
 import copy
 import csv
@@ -44,28 +45,44 @@ if ROOT not in sys.path:
 # Thư mục chứa toàn bộ file kết quả, cùng cấp với src/.
 RESULT_DIR = os.path.join(ROOT, "result")
 
+import src.encoders.bcm_problem
 from src.data_reader.graph_reader import GraphReader
-
-import src.encoders.bcm_problem                       # noqa: F401  (đăng ký encoder)
 from src.solvers import SolverFamilyFactory
+
 try:
-    import src.solvers.cnf                            # noqa: F401  (đăng ký họ solver "cnf")
-    import src.solvers.cp                            # noqa: F401  (đăng ký họ solver "mip")
-except ModuleNotFoundError:                           # họ cnf có thể đã được đăng ký sẵn
+    import src.solvers.cnf
+    import src.solvers.cp  # noqa: F401  (đăng ký họ solver "mip")
+except ModuleNotFoundError:  # họ cnf có thể đã được đăng ký sẵn
     pass
 
 
 try:
-    import resource                      # chỉ có trên Unix
-except ImportError:                      # pragma: no cover
+    import resource  # chỉ có trên Unix
+except ImportError:  # pragma: no cover
     resource = None
 
 TIMING_KEYS = ("t_encode", "t_load", "t_solve", "n_sat_calls")
 
 # "timeout" ghi giới hạn thời gian của lần chạy (cần để tính PAR2 khi phân tích sau).
-CSV_FIELDS = ["instance", "V", "E", "LB", "UB", "solver", "encoder_config", "span", "vars",
-              "clauses", "cpu", "wall", *TIMING_KEYS, "peak_mem_mb", "timeout",
-              "status", "error"]
+CSV_FIELDS = [
+    "instance",
+    "V",
+    "E",
+    "LB",
+    "UB",
+    "solver",
+    "encoder_config",
+    "span",
+    "vars",
+    "clauses",
+    "cpu",
+    "wall",
+    *TIMING_KEYS,
+    "peak_mem_mb",
+    "timeout",
+    "status",
+    "error",
+]
 
 
 def peak_mem_mb():
@@ -95,10 +112,16 @@ def encoder_config(solver):
 
 def git_commit():
     try:
-        out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
-                             text=True, timeout=5)
+        out = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
         return out.stdout.strip() or None
-    except Exception:                                  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -116,6 +139,7 @@ def cpu_model():
 def pysat_version():
     try:
         import pysat
+
         return getattr(pysat, "__version__", None)
     except ImportError:
         return None
@@ -185,8 +209,8 @@ def greedy_ub(graph) -> int:
             end = start + v.weight - 1
             if all(
                 u.id not in ends
-                or start - ends[u.id] > w                      # v nằm sau u
-                or ends[u.id] - u.weight + 1 - end > w         # v nằm trước u
+                or start - ends[u.id] > w  # v nằm sau u
+                or ends[u.id] - u.weight + 1 - end > w  # v nằm trước u
                 for u, w in adj[v.id]
             ):
                 ends[v.id] = end
@@ -209,10 +233,23 @@ def is_valid(graph, ends) -> bool:
 
 
 # ------------------------------------------------------------------ thống kê CNF
-_VAR_NAMES = ("number_of_variables", "num_variables", "num_vars", "n_vars",
-              "nvars", "nof_vars", "n_variables")
-_CLAUSE_NAMES = ("number_of_clauses", "num_clauses", "n_clauses",
-                 "nclauses", "nof_clauses", "n_cls")
+_VAR_NAMES = (
+    "number_of_variables",
+    "num_variables",
+    "num_vars",
+    "n_vars",
+    "nvars",
+    "nof_vars",
+    "n_variables",
+)
+_CLAUSE_NAMES = (
+    "number_of_clauses",
+    "num_clauses",
+    "n_clauses",
+    "nclauses",
+    "nof_clauses",
+    "n_cls",
+)
 
 
 def _read_attr(obj, names):
@@ -223,7 +260,7 @@ def _read_attr(obj, names):
             continue
         try:
             val = attr() if callable(attr) else attr
-        except Exception:                          # noqa: BLE001
+        except Exception:  # noqa: BLE001, S112
             continue
         if isinstance(val, int) and not isinstance(val, bool):
             return val
@@ -244,7 +281,9 @@ def _find_value(root, names, max_depth=2):
                 return val
             if depth < max_depth and hasattr(obj, "__dict__"):
                 for v in vars(obj).values():
-                    if v is None or isinstance(v, (int, float, str, bytes, list, dict, set, tuple)):
+                    if v is None or isinstance(
+                        v, (int, float, str, bytes, list, dict, set, tuple)
+                    ):
                         continue
                     nxt.append(v)
         level = nxt
@@ -280,9 +319,16 @@ def _worker(q, family, strategy, graph, ub, lb, args):
             # Giữ span tốt nhất để nếu bị kill do timeout, process cha vẫn có lời giải.
             # Chỉ lấy số biến ở đây vì đếm mệnh đề có thể gọi lại encode() khá nặng.
             solver.on_improve = lambda span, ends: q.put(
-                {"progress": True, "span": span, "ends": dict(ends),
-                 **cnf_stats(solver, with_clauses=False), **solver_timing(solver),
-                 "peak_mem_mb": peak_mem_mb(), "encoder_config": encoder_config(solver)})
+                {
+                    "progress": True,
+                    "span": span,
+                    "ends": dict(ends),
+                    **cnf_stats(solver, with_clauses=False),
+                    **solver_timing(solver),
+                    "peak_mem_mb": peak_mem_mb(),
+                    "encoder_config": encoder_config(solver),
+                }
+            )
             return solver.run()
 
         result, cpu, wall = timed(build_and_run)
@@ -292,19 +338,34 @@ def _worker(q, family, strategy, graph, ub, lb, args):
         stats = cnf_stats(solver)
         extra = {}
         if stats["vars"] is None:
-            extra["note"] = f"không tìm thấy thống kê CNF; solver attrs={debug_attrs(solver)}"
-        q.put({"span": result.span, "ends": result.ends,
-               "optimal": bool(result.proven_optimal), "cpu": cpu, "wall": wall,
-               **stats, **solver_timing(solver),
-               "peak_mem_mb": peak_mem_mb(), "encoder_config": encoder_config(solver),
-               **extra})
-    except Exception as exc:                           # noqa: BLE001
+            extra["note"] = (
+                f"không tìm thấy thống kê CNF; solver attrs={debug_attrs(solver)}"
+            )
+        q.put(
+            {
+                "span": result.span,
+                "ends": result.ends,
+                "optimal": bool(result.proven_optimal),
+                "cpu": cpu,
+                "wall": wall,
+                **stats,
+                **solver_timing(solver),
+                "peak_mem_mb": peak_mem_mb(),
+                "encoder_config": encoder_config(solver),
+                **extra,
+            }
+        )
+    except Exception as exc:  # noqa: BLE001
         q.put({"error": f"{type(exc).__name__}: {exc}"})
 
 
 def run_once(family, strategy, graph, ub, lb, args, timeout):
     """Chạy solver trong process riêng để có thể kill khi quá thời gian."""
-    ctx = mp.get_context("fork") if "fork" in mp.get_all_start_methods() else mp.get_context()
+    ctx = (
+        mp.get_context("fork")
+        if "fork" in mp.get_all_start_methods()
+        else mp.get_context()
+    )
     q = ctx.Queue()
     p = ctx.Process(target=_worker, args=(q, family, strategy, graph, ub, lb, args))
     start = time.perf_counter()
@@ -326,12 +387,12 @@ def run_once(family, strategy, graph, ub, lb, args, timeout):
             else:
                 continue
 
-        if msg.get("progress"):        # lời giải trung gian: chỉ ghi nhớ, chưa kết thúc
+        if msg.get("progress"):  # lời giải trung gian: chỉ ghi nhớ, chưa kết thúc
             best = msg
             continue
         out = msg
 
-    out["best"] = best                 # lời giải tốt nhất đã thấy (None nếu chưa có)
+    out["best"] = best  # lời giải tốt nhất đã thấy (None nếu chưa có)
     p.join(timeout=2)
     if p.is_alive():
         p.kill()
@@ -350,7 +411,7 @@ def sort_files(files, order):
         return sorted(files, key=lambda f: (os.path.getsize(f), natural_key(f)))
     if order == "name":
         return sorted(files)
-    return sorted(files, key=natural_key)      # natural (mặc định)
+    return sorted(files, key=natural_key)  # natural (mặc định)
 
 
 def expand_paths(patterns, order="natural"):
@@ -361,7 +422,9 @@ def expand_paths(patterns, order="natural"):
         found = []
         for cand in candidates:
             if os.path.isdir(cand):
-                found = glob.glob(os.path.join(cand, "*.col")) + glob.glob(os.path.join(cand, "*.txt"))
+                found = glob.glob(os.path.join(cand, "*.col")) + glob.glob(
+                    os.path.join(cand, "*.txt")
+                )
             else:
                 found = glob.glob(cand)
             if found:
@@ -395,7 +458,7 @@ def csv_prefix(specs, max_len=100):
             body = f"{tags[0][:max_len]}_{digest}"
         else:
             body = "__".join(tags[:2]) + f"__plus{len(tags) - 2}_{digest}"
-            body = body[:max_len + 20]
+            body = body[: max_len + 20]
     return f"bcm_{body}"
 
 
@@ -413,7 +476,7 @@ def clean_old_results(spec, keep_path):
         full = os.path.join(RESULT_DIR, fname)
         if pattern.match(fname) and os.path.abspath(full) != os.path.abspath(keep_path):
             os.remove(full)
-            sidecar = os.path.splitext(full)[0] + ".json"      # file metadata đi kèm
+            sidecar = os.path.splitext(full)[0] + ".json"  # file metadata đi kèm
             if os.path.exists(sidecar):
                 os.remove(sidecar)
             removed.append(fname)
@@ -441,38 +504,71 @@ def build_parser():
         description="Benchmark các solver BCM",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Quét tham số: dùng '+' giữa các giá trị, vd "
-               "\"cnf:incremental:encoder=ladder+order_2,break_reflection=0+1\" "
-               "(tích Descartes). Mỗi cấu hình chạy xong hẳn rồi mới sang cấu hình kế "
-               "và ghi ra một file CSV riêng.")
-    parser.add_argument("--data", nargs="+", default=["data/test.txt"],
-                        help="file, thư mục hoặc glob pattern")
-    parser.add_argument("--solvers", nargs="+",
-                        default=["cnf:plain", "cnf:incremental"],
-                        help="dạng họ:chiến_lược[:khóa=giá_trị,...]; dùng '+' để quét "
-                             "nhiều giá trị (cả chiến lược lẫn tham số)")
-    parser.add_argument("--set", nargs="+", default=[], metavar="KEY=VALUE",
-                        help="tham số đặt chung cho mọi solver (tham số trong spec "
-                             "ghi đè), vd: --set break_translation=0 break_reflection=1")
+        '"cnf:incremental:encoder=ladder+order_2,break_reflection=0+1" '
+        "(tích Descartes). Mỗi cấu hình chạy xong hẳn rồi mới sang cấu hình kế "
+        "và ghi ra một file CSV riêng.",
+    )
+    parser.add_argument(
+        "--data",
+        nargs="+",
+        default=["data/test.txt"],
+        help="file, thư mục hoặc glob pattern",
+    )
+    parser.add_argument(
+        "--solvers",
+        nargs="+",
+        default=["cnf:plain", "cnf:incremental"],
+        help="dạng họ:chiến_lược[:khóa=giá_trị,...]; dùng '+' để quét "
+        "nhiều giá trị (cả chiến lược lẫn tham số)",
+    )
+    parser.add_argument(
+        "--set",
+        nargs="+",
+        default=[],
+        metavar="KEY=VALUE",
+        help="tham số đặt chung cho mọi solver (tham số trong spec "
+        "ghi đè), vd: --set break_translation=0 break_reflection=1",
+    )
     parser.add_argument("--ub", type=int, default=None)
     parser.add_argument("--lb", type=int, default=None)
-    parser.add_argument("--timeout", type=float, default=None,
-                        help="giới hạn thời gian (giây) cho mỗi lần chạy")
-    parser.add_argument("--repeat", type=int, default=1,
-                        help="số lần lặp mỗi (instance, solver); lấy trung bình")
-    parser.add_argument("--order", choices=["natural", "name", "size"],
-                        default="natural",
-                        help="thứ tự đọc file: natural (g2 trước g10), "
-                             "name (theo bảng chữ cái), size (nhỏ đến lớn)")
-    parser.add_argument("--csv", default=None,
-                        help="tên file CSV trong result/. Bỏ trống thì mỗi cấu hình tự đặt "
-                             "tên theo solver/encoder + thời gian chạy. Nếu có nhiều cấu hình, "
-                             "tên cấu hình được chèn vào trước đuôi file")
-    parser.add_argument("--clean", action="store_true",
-                        help="sau khi một cấu hình chạy xong, xóa file kết quả cũ của chính "
-                             "cấu hình đó trong result/ (chỉ áp dụng khi tên file tự sinh)")
-    parser.add_argument("--unsave", action="store_true",
-                        help="chỉ in kết quả ra terminal, không lưu CSV/JSON "
-                             "(--csv và --clean bị bỏ qua)")
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help="giới hạn thời gian (giây) cho mỗi lần chạy",
+    )
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="số lần lặp mỗi (instance, solver); lấy trung bình",
+    )
+    parser.add_argument(
+        "--order",
+        choices=["natural", "name", "size"],
+        default="natural",
+        help="thứ tự đọc file: natural (g2 trước g10), "
+        "name (theo bảng chữ cái), size (nhỏ đến lớn)",
+    )
+    parser.add_argument(
+        "--csv",
+        default=None,
+        help="tên file CSV trong result/. Bỏ trống thì mỗi cấu hình tự đặt "
+        "tên theo solver/encoder + thời gian chạy. Nếu có nhiều cấu hình, "
+        "tên cấu hình được chèn vào trước đuôi file",
+    )
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="sau khi một cấu hình chạy xong, xóa file kết quả cũ của chính "
+        "cấu hình đó trong result/ (chỉ áp dụng khi tên file tự sinh)",
+    )
+    parser.add_argument(
+        "--unsave",
+        action="store_true",
+        help="chỉ in kết quả ra terminal, không lưu CSV/JSON "
+        "(--csv và --clean bị bỏ qua)",
+    )
     parser.add_argument("--list", action="store_true", help="liệt kê họ và chiến lược")
     for family in SolverFamilyFactory.all():
         family.add_arguments(parser)
@@ -525,8 +621,10 @@ def apply_items(ns, items, origin):
             )
         if not hasattr(ns, key) and key not in _WARNED:
             _WARNED.add(key)
-            print(f"[cảnh báo] '{key}' không có trong CLI của họ solver; chỉ có tác dụng "
-                  f"nếu solver/encoder đọc args.{key}")
+            print(
+                f"[cảnh báo] '{key}' không có trong CLI của họ solver; chỉ có tác dụng "
+                f"nếu solver/encoder đọc args.{key}"
+            )
         setattr(ns, key, coerce(value.strip(), getattr(ns, key, None)))
 
 
@@ -534,13 +632,17 @@ def expand_spec(spec):
     """'cnf:plain+incremental:encoder=a+b,x=0+1' -> danh sách spec đơn (tích Descartes)."""
     parts = spec.split(":", 2)
     if len(parts) < 2 or not parts[0] or not parts[1]:
-        raise SystemExit(f"Solver '{spec}' sai dạng, cần họ:chiến_lược[:khóa=giá_trị,...]")
+        raise SystemExit(
+            f"Solver '{spec}' sai dạng, cần họ:chiến_lược[:khóa=giá_trị,...]"
+        )
     axes = []
     if len(parts) == 3 and parts[2]:
         for item in parts[2].split(","):
             key, sep, value = item.partition("=")
             if not sep or not key.strip():
-                raise SystemExit(f"Tham số '{item}' trong '{spec}' sai dạng, cần khóa=giá_trị")
+                raise SystemExit(
+                    f"Tham số '{item}' trong '{spec}' sai dạng, cần khóa=giá_trị"
+                )
             axes.append([f"{key.strip()}={v.strip()}" for v in value.split("+")])
     out = []
     for strategy in parts[1].split("+"):
@@ -564,7 +666,9 @@ def parse_spec(spec, base_args):
     """
     parts = spec.split(":", 2)
     if len(parts) < 2:
-        raise SystemExit(f"Solver '{spec}' sai dạng, cần họ:chiến_lược[:khóa=giá_trị,...]")
+        raise SystemExit(
+            f"Solver '{spec}' sai dạng, cần họ:chiến_lược[:khóa=giá_trị,...]"
+        )
     family, strategy = parts[0], parts[1]
     solver_args = copy.copy(base_args)
     apply_items(solver_args, getattr(base_args, "set", None) or [], "--set")
@@ -585,8 +689,16 @@ def load_instances(files, args):
         graph = GraphReader(path).read()
         lb = args.lb if args.lb is not None else lower_bound(graph)
         ub = args.ub if args.ub is not None else greedy_ub(graph)
-        instances.append({"name": os.path.basename(path), "graph": graph, "lb": lb, "ub": ub,
-                          "n": len(graph.get_vertices()), "m": len(graph.get_edges())})
+        instances.append(
+            {
+                "name": os.path.basename(path),
+                "graph": graph,
+                "lb": lb,
+                "ub": ub,
+                "n": len(graph.get_vertices()),
+                "m": len(graph.get_edges()),
+            }
+        )
     return instances
 
 
@@ -608,7 +720,9 @@ def run_config(spec, args, instances, csv_path):
             status, span = None, None
 
             for _ in range(args.repeat):
-                last = run_once(family, strategy, graph, ub, lb, solver_args, args.timeout)
+                last = run_once(
+                    family, strategy, graph, ub, lb, solver_args, args.timeout
+                )
                 if last.get("timeout"):
                     status = "TIMEOUT"
                     best = last.get("best")
@@ -633,38 +747,64 @@ def run_config(spec, args, instances, csv_path):
                     status = "optimal" if last["optimal"] else "valid"
 
             cpu = statistics.mean(cpus) if cpus else None
-            wall = statistics.mean(walls) if walls else (args.timeout if status == "TIMEOUT" else None)
+            wall = (
+                statistics.mean(walls)
+                if walls
+                else (args.timeout if status == "TIMEOUT" else None)
+            )
             note = (last.get("error") or last.get("note") or "") if last else ""
 
             # Thống kê CNF: ưu tiên kết quả cuối, nếu không có (timeout) thì lấy lần cải thiện cuối.
-            src = last if last and last.get("vars") is not None else (last or {}).get("best") or {}
+            src = (
+                last
+                if last and last.get("vars") is not None
+                else (last or {}).get("best") or {}
+            )
             n_vars, n_clauses = src.get("vars"), src.get("clauses")
 
             # Thời gian chi tiết: trung bình các lần lặp; nếu timeout thì lấy số liệu
             # tại lần cải thiện cuối (chỉ là phần đã chạy được trước khi bị kill).
             t_src = runs or ([last["best"]] if last and last.get("best") else [])
             timing = {k: mean_or_none([r.get(k) for r in t_src]) for k in TIMING_KEYS}
-            m_src = last if last and last.get("peak_mem_mb") is not None \
+            m_src = (
+                last
+                if last and last.get("peak_mem_mb") is not None
                 else (last or {}).get("best") or {}
+            )
 
-            rec = {"instance": inst["name"], "V": inst["n"], "E": inst["m"], "LB": lb, "UB": ub,
-                   "solver": spec, "span": span, "vars": n_vars, "clauses": n_clauses,
-                   "encoder_config": m_src.get("encoder_config"),
-                   "cpu": cpu, "wall": wall, **timing,
-                   "peak_mem_mb": m_src.get("peak_mem_mb"), "timeout": args.timeout,
-                   "status": status, "error": note}
+            rec = {
+                "instance": inst["name"],
+                "V": inst["n"],
+                "E": inst["m"],
+                "LB": lb,
+                "UB": ub,
+                "solver": spec,
+                "span": span,
+                "vars": n_vars,
+                "clauses": n_clauses,
+                "encoder_config": m_src.get("encoder_config"),
+                "cpu": cpu,
+                "wall": wall,
+                **timing,
+                "peak_mem_mb": m_src.get("peak_mem_mb"),
+                "timeout": args.timeout,
+                "status": status,
+                "error": note,
+            }
             rows.append(rec)
             writer.writerow(rec)
             f.flush()
 
-            print(f"   {inst['name']:<24}|V|={inst['n']:<5}|E|={inst['m']:<6}LB={lb:<5}UB={ub:<5}"
-                  f"span={str(span):>5}  vars={str(n_vars if n_vars is not None else '-'):>9}  "
-                  f"clauses={str(n_clauses if n_clauses is not None else '-'):>10}  "
-                  f"cpu={fmt(cpu):>9}  wall={fmt(wall):>9}  "
-                  f"enc={fmt(timing['t_encode']):>8}  load={fmt(timing['t_load']):>8}  "
-                  f"solve={fmt(timing['t_solve']):>9}  calls={fmt(timing['n_sat_calls'], 1):>5}  "
-                  f"mem={fmt(m_src.get('peak_mem_mb'), 0):>5}MB  "
-                  f"{status} {note}")
+            print(
+                f"   {inst['name']:<24}|V|={inst['n']:<5}|E|={inst['m']:<6}LB={lb:<5}UB={ub:<5}"
+                f"span={span!s:>5}  vars={n_vars if n_vars is not None else '-'!s:>9}  "
+                f"clauses={n_clauses if n_clauses is not None else '-'!s:>10}  "
+                f"cpu={fmt(cpu):>9}  wall={fmt(wall):>9}  "
+                f"enc={fmt(timing['t_encode']):>8}  load={fmt(timing['t_load']):>8}  "
+                f"solve={fmt(timing['t_solve']):>9}  calls={fmt(timing['n_sat_calls'], 1):>5}  "
+                f"mem={fmt(m_src.get('peak_mem_mb'), 0):>5}MB  "
+                f"{status} {note}"
+            )
     return rows
 
 
@@ -688,14 +828,19 @@ def main():
         except ValueError as exc:
             raise SystemExit(f"Solver '{spec}': {exc}")
         if strategy.lower() not in [s.lower() for s in fam.strategies()]:
-            raise SystemExit(f"Solver '{spec}': chiến lược '{strategy}' không có trong "
-                             f"họ '{family}'. Hiện có: {fam.strategies()}")
+            raise SystemExit(
+                f"Solver '{spec}': chiến lược '{strategy}' không có trong "
+                f"họ '{family}'. Hiện có: {fam.strategies()}"
+            )
         enc = getattr(spec_args, "encoder", None)
         if enc is not None:
             from src.encoders.bcm_problem.bcm_encoder_factory import BCMEncoderFactory
+
             if enc.lower() not in BCMEncoderFactory.names():
-                raise SystemExit(f"Solver '{spec}': encoder '{enc}' không tồn tại. "
-                                 f"Hiện có: {BCMEncoderFactory.names()}")
+                raise SystemExit(
+                    f"Solver '{spec}': encoder '{enc}' không tồn tại. "
+                    f"Hiện có: {BCMEncoderFactory.names()}"
+                )
         # Loại tổ hợp vô nghĩa khi quét lưới (vd ladder + incremental_mode=x, plain + incremental_mode).
         check = getattr(fam, "validate", None)
         if check is not None:
@@ -719,25 +864,35 @@ def main():
 
     if args.unsave:
         csv_paths = {spec: None for spec in args.solvers}
-        print("--unsave: không lưu file nào" + (" (bỏ qua --csv/--clean)" if args.csv or args.clean else ""))
+        print(
+            "--unsave: không lưu file nào"
+            + (" (bỏ qua --csv/--clean)" if args.csv or args.clean else "")
+        )
     else:
         stamp = datetime.now().strftime("%Y%m%d-%H%M")
-        csv_paths = {spec: resolve_csv_path(args.csv, spec, n_specs, stamp) for spec in args.solvers}
+        csv_paths = {
+            spec: resolve_csv_path(args.csv, spec, n_specs, stamp)
+            for spec in args.solvers
+        }
         if len(set(csv_paths.values())) < n_specs:
-            raise SystemExit("Hai cấu hình trùng tên file CSV, hãy đổi --csv hoặc bỏ trống để tự đặt tên.")
+            raise SystemExit(
+                "Hai cấu hình trùng tên file CSV, hãy đổi --csv hoặc bỏ trống để tự đặt tên."
+            )
         for p in csv_paths.values():
             os.makedirs(os.path.dirname(p), exist_ok=True)
 
     files = expand_paths(args.data, args.order)
-    print(f"{len(files)} instance x {n_specs} cấu hình x {args.repeat} lần lặp "
-          f"(mỗi cấu hình chạy xong hẳn rồi mới sang cấu hình kế)")
+    print(
+        f"{len(files)} instance x {n_specs} cấu hình x {args.repeat} lần lặp "
+        f"(mỗi cấu hình chạy xong hẳn rồi mới sang cấu hình kế)"
+    )
     if args.set:
         print(f"--set áp dụng chung: {' '.join(args.set)}")
     print()
 
     instances = load_instances(files, args)
 
-    records = []   # toàn bộ dòng kết quả của mọi cấu hình, dùng cho phần tổng kết
+    records = []  # toàn bộ dòng kết quả của mọi cấu hình, dùng cho phần tổng kết
     for i, spec in enumerate(args.solvers, 1):
         csv_path = csv_paths[spec]
         print(f"### [{i}/{n_specs}] {spec}")
@@ -760,23 +915,32 @@ def main():
 
     # Cảnh báo nếu các cấu hình chứng minh tối ưu với span khác nhau trên cùng instance.
     for inst in instances:
-        spans = {r["solver"]: r["span"] for r in records
-                 if r["instance"] == inst["name"] and r["status"] == "optimal"}
+        spans = {
+            r["solver"]: r["span"]
+            for r in records
+            if r["instance"] == inst["name"] and r["status"] == "optimal"
+        }
         if len(set(spans.values())) > 1:
             print(f"!! CẢNH BÁO {inst['name']}: span tối ưu khác nhau: {spans}")
 
     # ---------------------------------------------------------- tổng kết
     width = label_w + 125
     print("=" * width)
-    print(f"{'Solver':<{label_w}}{'Solved':>8}{'Optimal':>9}{'Timeout':>9}{'Error':>7}"
-          f"{'Avg wall':>11}{'Avg enc':>10}{'Avg load':>10}{'Avg solve':>11}{'Avg calls':>11}"
-          f"{'Avg vars':>11}{'Avg clauses':>13}{'Wins':>6}")
+    print(
+        f"{'Solver':<{label_w}}{'Solved':>8}{'Optimal':>9}{'Timeout':>9}{'Error':>7}"
+        f"{'Avg wall':>11}{'Avg enc':>10}{'Avg load':>10}{'Avg solve':>11}{'Avg calls':>11}"
+        f"{'Avg vars':>11}{'Avg clauses':>13}{'Wins':>6}"
+    )
     print("-" * width)
 
     # "thắng" = nhanh nhất trong số solver chứng minh tối ưu trên instance đó
     wins = {s: 0 for s in args.solvers}
     for inst in instances:
-        opt = [r for r in records if r["instance"] == inst["name"] and r["status"] == "optimal"]
+        opt = [
+            r
+            for r in records
+            if r["instance"] == inst["name"] and r["status"] == "optimal"
+        ]
         if opt:
             wins[min(opt, key=lambda r: r["wall"])["solver"]] += 1
 
@@ -793,10 +957,13 @@ def main():
         avg_c = statistics.mean(cs) if cs else None
         # Thời gian chi tiết cũng chỉ tính trên các instance đạt optimal (giống Avg wall).
         avg_enc, avg_load, avg_solve, avg_calls = (
-            mean_or_none([r[k] for r in optimal]) for k in TIMING_KEYS)
-        print(f"{spec:<{label_w}}{len(solved):>8}{len(optimal):>9}{tout:>9}{err:>7}"
-              f"{fmt(avg):>11}{fmt(avg_enc):>10}{fmt(avg_load):>10}{fmt(avg_solve):>11}"
-              f"{fmt(avg_calls, 1):>11}{fmt(avg_v, 0):>11}{fmt(avg_c, 0):>13}{wins[spec]:>6}")
+            mean_or_none([r[k] for r in optimal]) for k in TIMING_KEYS
+        )
+        print(
+            f"{spec:<{label_w}}{len(solved):>8}{len(optimal):>9}{tout:>9}{err:>7}"
+            f"{fmt(avg):>11}{fmt(avg_enc):>10}{fmt(avg_load):>10}{fmt(avg_solve):>11}"
+            f"{fmt(avg_calls, 1):>11}{fmt(avg_v, 0):>11}{fmt(avg_c, 0):>13}{wins[spec]:>6}"
+        )
     print("=" * width)
     if args.unsave:
         return

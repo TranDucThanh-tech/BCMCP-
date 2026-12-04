@@ -13,7 +13,9 @@ class BCMValidator:
 
     MAX_PRINTED_ERRORS = 20
 
-    def __init__(self, model: list[int], bcm_problem: BCMProblem, vm, verbose: bool = False) -> None:
+    def __init__(
+        self, model: list[int], bcm_problem: BCMProblem, vm, verbose: bool = False
+    ) -> None:
         """
         :param model: literals returned by the SAT solver (e.g. solver.get_model()).
         :param bcm_problem: problem instance (graph, span, vertex/edge weights).
@@ -94,10 +96,16 @@ class BCMValidator:
 
             if self.verbose:
                 colors = self._color_range(label, vertex.weight)
-                print(f"[OK] Vertex {v_id}: label = {label}, colors = {colors.start}..{colors.stop - 1}")
+                print(
+                    f"[OK] Vertex {v_id}: label = {label}, colors = {colors.start}..{colors.stop - 1}"
+                )
 
         ok = len(self.errors) == before
-        print("[PASS] Vertex constraints satisfied." if ok else "[FAIL] Vertex constraints violated.")
+        print(
+            "[PASS] Vertex constraints satisfied."
+            if ok
+            else "[FAIL] Vertex constraints violated."
+        )
         return ok
 
     def check_distance_constraints(self) -> bool:
@@ -138,7 +146,11 @@ class BCMValidator:
                 )
 
         ok = len(self.errors) == before
-        print("[PASS] Distance constraints satisfied." if ok else "[FAIL] Distance constraints violated.")
+        print(
+            "[PASS] Distance constraints satisfied."
+            if ok
+            else "[FAIL] Distance constraints violated."
+        )
         return ok
 
     def check_span(self) -> bool:
@@ -154,7 +166,9 @@ class BCMValidator:
             if lowest < 1:
                 self._report(f"Vertex {vertex.id} uses color {lowest} < 1.")
             if label > self.span:
-                self._report(f"Vertex {vertex.id} uses color {label} > span {self.span}.")
+                self._report(
+                    f"Vertex {vertex.id} uses color {label} > span {self.span}."
+                )
 
         ok = len(self.errors) == before
         if ok:

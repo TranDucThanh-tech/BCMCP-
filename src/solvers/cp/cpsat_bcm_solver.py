@@ -1,5 +1,6 @@
 from ortools.sat.python import cp_model
 
+from src.graph.graph import Graph
 from src.solvers.bcm_solver import BCMSolver, SolveResult
 from src.solvers.cp.cp_solver_factory import CpSolverFactory
 
@@ -20,7 +21,16 @@ class CpSatBCMSolver(BCMSolver):
     Sau run(): `status_name` và `best_bound` dùng để thống kê.
     """
 
-    def __init__(self, graph, ub, lb=1, *, time_limit=None, workers=8, hint=None):
+    def __init__(
+        self,
+        graph: Graph,
+        ub: int,
+        lb: int = 1,
+        *,
+        time_limit: float | None = None,
+        workers: int = 8,
+        hint: dict[int, int] | None = None,
+    ) -> None:
         super().__init__(graph, ub, lb)
         self.time_limit = time_limit
         self.workers = workers
@@ -86,7 +96,7 @@ class CpSatBCMSolver(BCMSolver):
         for s in adj:
             keys = (
                 lambda x: (-b[x], -len(adj[x])),
-                lambda x: (-(b[x] + adj[s][x]), -len(adj[x])),
+                lambda x, s=s: (-(b[x] + adj[s][x]), -len(adj[x])),
             )
             for key in keys:
                 clique = [s]
@@ -106,8 +116,8 @@ class CpSatBCMSolver(BCMSolver):
         while dist:
             x = min(dist, key=dist.get)
             total += dist.pop(x)
-            for y in dist:
-                dist[y] = min(dist[y], adj[x][y])
+            for y, value in dist.items():
+                dist[y] = min(value, adj[x][y])
         return total
 
     def _add_clique_constraints(self, model, end, span, b, adj):
@@ -123,9 +133,7 @@ class CpSatBCMSolver(BCMSolver):
                 )
             model.AddNoOverlap(intervals)
             # Chuỗi thứ tự trong clique là một cây khung, nên >= MST
-            model.Add(
-                span >= sum(b[x] for x in clique) + self._mst_weight(clique, adj)
-            )
+            model.Add(span >= sum(b[x] for x in clique) + self._mst_weight(clique, adj))
 
     def _add_hint(self, model, end, span, b, order, anchor):
         hint = {i: x for i, x in self.hint.items() if i in b}
@@ -146,6 +154,7 @@ class CpSatBCMSolver(BCMSolver):
             model.AddHint(span, max(hint.values()))
 
     def run(self) -> SolveResult:
+        """Build and solve the CP-SAT model, returning the best solution."""
         self.best_bound = None
         model, end = self._build_model()
         if model is None:
@@ -167,5 +176,6 @@ class CpSatBCMSolver(BCMSolver):
             return SolveResult(None, None)
 
         ends = {vid: solver.Value(var) for vid, var in end.items()}
-        return SolveResult(max(ends.values()), ends,
-                           proven_optimal=(status == cp_model.OPTIMAL))
+        return SolveResult(
+            max(ends.values()), ends, proven_optimal=(status == cp_model.OPTIMAL)
+        )
