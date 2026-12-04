@@ -8,7 +8,10 @@ Cú pháp solver:  họ:chiến_lược[:khóa=giá_trị,khóa=giá_trị,...]
   - Dùng '+' để quét nhiều giá trị (tích Descartes), áp dụng cho cả chiến lược và tham số.
   - --set khóa=giá_trị đặt tham số chung cho mọi solver (spec ghi đè --set).
 
+Thêm --unsave để chỉ xem kết quả ở terminal, không ghi/xóa file trong result/.
+
 Ví dụ:
+    python -m src.experiments.benchmark --data data/test.txt --solvers cp:cpsat --unsave
     python -m src.experiments.benchmark --data data/*.col --solvers cnf:plain cnf:incremental
     python -m src.experiments.benchmark --data data/ --solvers cnf:incremental:encoder=order cnf:incremental:encoder=sequential_counter --timeout 300 --repeat 3
     python -m src.experiments.benchmark --data data/ --solvers "cnf:incremental:encoder=ladder+order_2,break_reflection=0+1"
@@ -120,7 +123,7 @@ def pysat_version():
 
 def write_metadata(spec, csv_path, args, solver_args, files):
     """Ghi file .json cạnh CSV để sau này tra lại điều kiện chạy."""
-    skip = {"solvers", "data", "set", "csv", "list", "clean"}
+    skip = {"solvers", "data", "set", "csv", "list", "clean", "unsave"}
     meta = {
         "spec": spec,
         "csv": os.path.basename(csv_path),
@@ -467,6 +470,9 @@ def build_parser():
     parser.add_argument("--clean", action="store_true",
                         help="sau khi một cấu hình chạy xong, xóa file kết quả cũ của chính "
                              "cấu hình đó trong result/ (chỉ áp dụng khi tên file tự sinh)")
+    parser.add_argument("--unsave", action="store_true",
+                        help="chỉ in kết quả ra terminal, không lưu CSV/JSON "
+                             "(--csv và --clean bị bỏ qua)")
     parser.add_argument("--list", action="store_true", help="liệt kê họ và chiến lược")
     for family in SolverFamilyFactory.all():
         family.add_arguments(parser)
@@ -586,11 +592,12 @@ def load_instances(files, args):
 
 def run_config(spec, args, instances, csv_path):
     """Chạy một cấu hình trên toàn bộ instance, ghi CSV ngay sau mỗi instance
+    (csv_path=None: không lưu)
     (nếu bị dừng giữa chừng vẫn giữ được kết quả đã chạy). Trả về các dòng kết quả."""
     family, strategy, solver_args = parse_spec(spec, args)
     rows = []
 
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+    with open(csv_path or os.devnull, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
         writer.writeheader()
         f.flush()
@@ -710,16 +717,20 @@ def main():
     label_w = max(34, max(len(s) for s in args.solvers) + 2)
     n_specs = len(args.solvers)
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
-    csv_paths = {spec: resolve_csv_path(args.csv, spec, n_specs, stamp) for spec in args.solvers}
-    if len(set(csv_paths.values())) < n_specs:
-        raise SystemExit("Hai cấu hình trùng tên file CSV, hãy đổi --csv hoặc bỏ trống để tự đặt tên.")
-    for p in csv_paths.values():
-        os.makedirs(os.path.dirname(p), exist_ok=True)
+    if args.unsave:
+        csv_paths = {spec: None for spec in args.solvers}
+        print("--unsave: không lưu file nào" + (" (bỏ qua --csv/--clean)" if args.csv or args.clean else ""))
+    else:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M")
+        csv_paths = {spec: resolve_csv_path(args.csv, spec, n_specs, stamp) for spec in args.solvers}
+        if len(set(csv_paths.values())) < n_specs:
+            raise SystemExit("Hai cấu hình trùng tên file CSV, hãy đổi --csv hoặc bỏ trống để tự đặt tên.")
+        for p in csv_paths.values():
+            os.makedirs(os.path.dirname(p), exist_ok=True)
 
     files = expand_paths(args.data, args.order)
     print(f"{len(files)} instance x {n_specs} cấu hình x {args.repeat} lần lặp "
-          f"(mỗi cấu hình chạy xong hẳn rồi mới sang cấu hình kế, mỗi cấu hình một file CSV)")
+          f"(mỗi cấu hình chạy xong hẳn rồi mới sang cấu hình kế)")
     if args.set:
         print(f"--set áp dụng chung: {' '.join(args.set)}")
     print()
@@ -730,13 +741,14 @@ def main():
     for i, spec in enumerate(args.solvers, 1):
         csv_path = csv_paths[spec]
         print(f"### [{i}/{n_specs}] {spec}")
-        print(f"    -> {csv_path}")
-        write_metadata(spec, csv_path, args, parse_spec(spec, args)[2], files)
+        if not args.unsave:
+            print(f"    -> {csv_path}")
+            write_metadata(spec, csv_path, args, parse_spec(spec, args)[2], files)
         rows = run_config(spec, args, instances, csv_path)
         records.extend(rows)
 
         # Xóa kết quả cũ SAU khi file mới đã ghi xong, để nếu lần chạy lỗi thì không mất dữ liệu cũ.
-        if args.clean:
+        if args.clean and not args.unsave:
             if args.csv is None:
                 removed = clean_old_results(spec, csv_path)
                 print(f"    đã xóa {len(removed)} file kết quả cũ của cấu hình này")
@@ -786,6 +798,8 @@ def main():
               f"{fmt(avg):>11}{fmt(avg_enc):>10}{fmt(avg_load):>10}{fmt(avg_solve):>11}"
               f"{fmt(avg_calls, 1):>11}{fmt(avg_v, 0):>11}{fmt(avg_c, 0):>13}{wins[spec]:>6}")
     print("=" * width)
+    if args.unsave:
+        return
     print(f"Đã lưu {n_specs} file kết quả trong {RESULT_DIR}")
     for spec in args.solvers:
         print(f"   {os.path.basename(csv_paths[spec])}")

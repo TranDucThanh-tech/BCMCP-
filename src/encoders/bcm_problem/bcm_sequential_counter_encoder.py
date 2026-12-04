@@ -35,8 +35,8 @@ class BCMSequentialCounterEncoder(BCMEncoder):
     def __init__(
         self,
         bcm_problem: BCMProblem,
-        break_translation: bool = True,
-        break_reflection: bool = True,
+        break_translation: bool = False,
+        break_reflection: bool = False,
         incremental_mode: str = "order",
     ):
         super().__init__(bcm_problem, break_translation, break_reflection)
