@@ -1,0 +1,4 @@
+﻿config,geo_mean_vars,geo_mean_clauses,max_clauses,clauses_vs_ref
+ladder-inc+o+ref,5702.006040349515,24254.839436438444,127742.0,1.0
+cpsat,,,,
+mip-cplex,,,,

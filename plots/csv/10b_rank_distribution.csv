@@ -1,0 +1,4 @@
+﻿config,hạng 1,hạng 2,hạng 3,hạng 4-6,hạng >=7,unsolved
+ladder-inc+o+ref,11,20,14,0,0,8
+cpsat,34,9,0,0,0,10
+mip-cplex,0,14,21,0,0,18

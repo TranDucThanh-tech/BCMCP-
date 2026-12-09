@@ -1,18 +1,20 @@
 {
-  "spec": "cp:cpsat",
-  "csv": "bcm_cp-cpsat_20261204-0122.csv",
-  "started_at": "2026-12-04T01:22:15",
+  "spec": "mip:cplex",
+  "csv": "bcm_mip-cplex_20261204-1933.csv",
+  "started_at": "2026-12-04T19:33:19",
   "argv": [
     "/home/ola-a-thomson/Documents/Bandwidth_Consecutive_Multicoloring_Problem/src/experiments/benchmark.py",
     "--data",
     "data/",
     "--timeout",
-    "3600",
+    "60",
     "--solvers",
-    "cp:cpsat"
+    "mip:cplex",
+    "cp:cpsat",
+    "cnf:incremental:encoder=ladder,incremental_mode=order,break_translation=0,break_reflection=1"
   ],
   "set": [],
-  "timeout": 3600.0,
+  "timeout": 60.0,
   "repeat": 1,
   "instances": [
     "c21_1_d1.col",
@@ -72,7 +74,7 @@
   "solver_args": {
     "ub": null,
     "lb": null,
-    "timeout": 3600.0,
+    "timeout": 60.0,
     "repeat": 1,
     "order": "natural",
     "encoder": "sequential_counter",
@@ -80,13 +82,13 @@
     "break_translation": null,
     "break_reflection": null,
     "incremental_mode": null,
-    "time_limit": null,
-    "workers": 8
+    "cp_workers": 8,
+    "mip_workers": 8
   },
   "python": "3.14.4",
   "pysat": "1.9.dev15",
   "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
   "cpu": "AMD Ryzen 7 7435HS",
   "cpu_count": 16,
-  "git_commit": "a7f76f4ec6cdfcbf364b9d435db6aae94547c330"
+  "git_commit": "06449e5f476748868f6e0d65a235f68609e69962"
 }

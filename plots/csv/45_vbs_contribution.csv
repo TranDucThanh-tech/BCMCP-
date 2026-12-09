@@ -1,0 +1,4 @@
+﻿config,VBS_PAR2_without,delta_vs_full_VBS,solved_unique,strictly_best_cnt
+ladder-inc+o+ref,24.51828213558474,3.8968330595097598,2,11
+cpsat,20.70249659954768,0.08104752347269795,0,34
+mip-cplex,20.62144907607498,0.0,0,0

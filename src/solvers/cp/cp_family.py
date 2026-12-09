@@ -10,10 +10,13 @@ from src.solvers.family import SolverFamily, SolverFamilyFactory
 class CpFamily(SolverFamily):
     @classmethod
     def add_arguments(cls, parser: ArgumentParser) -> None:
-        """Add CP-SAT options to the command-line parser."""
+        """Add CP-SAT options to the command-line parser.
+
+        Không khai báo --time-limit để khỏi trùng tên giữa các family;
+        giới hạn thời gian do benchmark (--timeout) quản lý.
+        """
         g = parser.add_argument_group("cp")
-        g.add_argument("--time-limit", type=float, default=None)
-        g.add_argument("--workers", type=int, default=8)
+        g.add_argument("--cp-workers", type=int, default=8)
 
     @classmethod
     def create(
@@ -21,7 +24,12 @@ class CpFamily(SolverFamily):
     ) -> BCMSolver:
         """Create a CP solver using the selected strategy and options."""
         return CpSolverFactory.create(
-            strategy, graph, ub, lb, time_limit=args.time_limit, workers=args.workers
+            strategy,
+            graph,
+            ub,
+            lb,
+            time_limit=getattr(args, "time_limit", None),
+            workers=args.cp_workers,
         )
 
     @classmethod

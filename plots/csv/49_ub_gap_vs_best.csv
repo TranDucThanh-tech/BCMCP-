@@ -1,0 +1,4 @@
+﻿label,mean_gap_to_best_UB_%,max_gap_%,reach_best_UB,n_with_UB
+ladder-inc+o+ref,0.0,0.0,53,53
+cpsat,0.0,0.0,53,53
+mip-cplex,0.0,0.0,53,53

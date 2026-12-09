@@ -1,0 +1,4 @@
+﻿label,optimal,timeout
+ladder-inc+o+ref,45,8
+cpsat,43,10
+mip-cplex,35,18

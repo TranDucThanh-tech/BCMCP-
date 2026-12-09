@@ -1,0 +1,75 @@
+# BCM analysis index
+
+## Tables
+- `01_summary_all` - Tổng hợp tất cả instance (TL=60.0s, PAR2 = timeout tính 120.0s)
+- `02_summary_common` - Tổng hợp trên 53 instance chung
+- `03_summary_hard` - Instance khó (median >= 1.0s; 17 instance)
+- `04_summary_nontrivial` - Instance nontrivial (best >= 0.1s; 15 instance)
+- `05_by_family_SGM` - SGM thời gian (s) theo họ instance
+- `06_by_family_solved` - Số instance giải được theo họ
+- `06b_by_family_total_time` - Tổng thời gian (s) theo họ (timeout = 60.0s)
+- `07a_by_V_SGM` - SGM thời gian (s) theo nhóm số đỉnh V
+- `07a_by_V_timeouts` - Số timeout theo nhóm số đỉnh V
+- `07b_by_E_SGM` - SGM thời gian (s) theo nhóm số cạnh E
+- `07b_by_E_timeouts` - Số timeout theo nhóm số cạnh E
+- `07c_by_density_SGM` - SGM thời gian (s) theo nhóm mật độ cạnh 2E/V(V-1)
+- `07c_by_density_timeouts` - Số timeout theo nhóm mật độ cạnh 2E/V(V-1)
+- `08_time_by_instance` - Thời gian (s) từng instance; cam = timeout, xanh = nhanh nhất
+- `09_rank_by_instance` - Hạng từng cấu hình trên mỗi instance (1 = tốt nhất, timeout xếp cuối)
+- `10_wins_and_ranking` - Số instance nhanh nhất (±5%), hạng trung bình, solved_unique
+- `10b_rank_distribution` - Phân bố hạng của từng cấu hình
+- `11_pairwise_wins` - Số instance hàng A nhanh hơn cột B > 10%
+- `12_pairwise_SGM_ratio` - SGM(B)/SGM(A) trên instance chung (>1: A nhanh hơn)
+- `13_speedup_vs_baseline` - Speedup = time(mip-cplex) / time(config), instance nontrivial
+- `14_speedup_summary` - Tóm tắt speedup so với baseline = mip-cplex
+- `30_factor_pairs` - Từng cặp cấu hình chỉ khác 1 yếu tố (A→B; speedup>1: B nhanh hơn; ratio<1: B gọn hơn)
+- `31_factor_marginal` - Hiệu ứng trung bình của từng yếu tố (geo-mean qua các cặp; sign_p<0.05: khác biệt có ý nghĩa)
+- `32_sym_grid_solved` - Số instance giải được theo (break_translation, break_reflection) cho từng encoder/mode
+- `32_sym_grid_PAR2_mean` - PAR2 trung bình (s) theo (break_translation, break_reflection) cho từng encoder/mode
+- `32_sym_grid_SGM_s` - SGM thời gian (s) theo (break_translation, break_reflection) cho từng encoder/mode
+- `37_factor_vbs` - Virtual-best solver của từng giá trị yếu tố
+- `39_solved_vs_budget` - Số instance giải được trong từng ngân sách thời gian
+- `42_time_distribution` - Phân phối thời gian (timeout = TL)
+- `44_unsolved_list` - Instance không giải tối ưu của từng cấu hình
+- `44b_hardest_instances` - 25 instance khó nhất
+- `44c_status_breakdown` - Phân bố status theo cấu hình
+- `45_vbs_contribution` - Đóng góp vào VBS (PAR2 VBS đầy đủ = 20.62); delta lớn = cấu hình khó thay thế
+- `46_vars_by_instance` - Số biến theo instance
+- `46_clauses_by_instance` - Số mệnh đề theo instance
+- `46c_encoding_size` - Kích thước encoding (clauses_vs_ref: tỉ lệ so với ladder-inc+o+ref; <1: gọn hơn)
+- `49_ub_gap_vs_best` - Khoảng cách UB của từng cấu hình so với UB tốt nhất tìm được (%)
+- `49b_final_gap_unsolved` - Gap (ub-lb)/ub (%) trên instance chưa giải
+- `50_check_span_consistency` - Kiểm tra tính đúng: span tối ưu phải giống nhau giữa các solver
+- `51_span_by_instance` - Span theo instance
+- `52_cactus_data` - Dữ liệu cactus
+
+## Charts
+- `charts/07a_by_V_lines.png` - SGM & timeout theo số đỉnh V
+- `charts/07b_by_E_lines.png` - SGM & timeout theo số cạnh E
+- `charts/07c_by_density_lines.png` - SGM & timeout theo mật độ cạnh 2E/V(V-1)
+- `charts/scalability_by_V.png` - Thời gian theo V, từng họ
+- `charts/scalability_by_E.png` - Thời gian theo E, từng họ
+- `charts/rank_distribution.png` - Phân bố hạng
+- `charts/bar_avg_rank.png` - Hạng trung bình
+- `charts/pairwise_wins_matrix.png` - Số instance A nhanh hơn B (>10%)
+- `charts/pairwise_ratio_matrix.png` - SGM(B)/SGM(A): xanh = hàng A nhanh hơn
+- `charts/speedup_ref_vs_baseline.png` - Speedup ref vs baseline từng instance
+- `charts/speedup_summary_all_configs.png` - Speedup mọi cấu hình
+- `charts/symmetry_grid.png` - Lưới T x R cho từng encoder/mode
+- `charts/cactus_all.png` - Cactus - tất cả cấu hình
+- `charts/cactus_top6.png` - Cactus - 6 cấu hình tốt nhất
+- `charts/factor_vbs_ecdf.png` - VBS theo yếu tố
+- `charts/solved_vs_budget.png` - Solved vs time budget
+- `charts/heatmap_solved_budget.png` - Heatmap solved x budget
+- `charts/performance_profile.png` - Performance profile
+- `charts/bar_summary.png` - Bar solved / PAR2 / SGM
+- `charts/bar_total_time.png` - Tổng thời gian
+- `charts/boxplot_time.png` - Boxplot thời gian
+- `charts/boxplot_time_by_family.png` - Boxplot theo họ
+- `charts/ecdf_time.png` - ECDF thời gian
+- `charts/heatmap_time_hard.png` - Heatmap thời gian instance khó
+- `charts/status_breakdown.png` - Status breakdown
+- `charts/vbs_contribution.png` - Đóng góp VBS
+- `charts/bar_encoding_size.png` - Kích thước encoding và trade-off
+- `charts/scatter_size_vs_time.png` - Kích thước vs thời gian
+- `charts/bar_ub_gap.png` - Gap UB

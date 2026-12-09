@@ -1,0 +1,4 @@
+﻿config,<= 0.1s,<= 1s,<= 10s,<= 60s
+ladder-inc+o+ref,10,36,41,45
+cpsat,30,36,40,43
+mip-cplex,8,28,31,35

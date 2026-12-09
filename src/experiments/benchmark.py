@@ -55,6 +55,11 @@ try:
 except ModuleNotFoundError:  # họ cnf có thể đã được đăng ký sẵn
     pass
 
+try:
+    import src.solvers.mip  # noqa: F401
+except ModuleNotFoundError:
+    pass
+
 
 try:
     import resource  # chỉ có trên Unix
@@ -535,7 +540,8 @@ def build_parser():
         "--timeout",
         type=float,
         default=None,
-        help="giới hạn thời gian (giây) cho mỗi lần chạy",
+        help="giới hạn thời gian (giây) cho mỗi lần chạy, áp dụng thống nhất cho "
+        "mọi solver bằng cách kill process (status TIMEOUT, giữ best-so-far)",
     )
     parser.add_argument(
         "--repeat",
@@ -822,6 +828,11 @@ def main():
     valid, skipped = [], []
     for spec in args.solvers:
         family, strategy, spec_args = parse_spec(spec, args)
+        if getattr(spec_args, "time_limit", None) is not None:
+            raise SystemExit(
+                f"Solver '{spec}': benchmark không nhận time_limit, "
+                f"hãy dùng --timeout để mọi solver chịu cùng một giới hạn."
+            )
         # Kiểm tra tên họ / chiến lược / encoder ngay từ đầu, thay vì để mỗi instance báo ERROR.
         try:
             fam = SolverFamilyFactory.get(family)

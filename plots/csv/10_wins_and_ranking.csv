@@ -1,0 +1,4 @@
+﻿config,wins_5%,wins_5%_nontrivial,strict_best,strict_best_nontrivial,avg_rank_all,avg_rank_nontrivial,solved_unique
+ladder-inc+o+ref,12,8,11,8,1.9056603773584906,1.4666666666666666,2
+cpsat,35,8,34,7,1.2075471698113207,1.5333333333333334,0
+mip-cplex,0,0,0,0,2.3962264150943398,2.8666666666666667,0

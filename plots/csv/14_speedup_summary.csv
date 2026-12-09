@@ -1,0 +1,4 @@
+﻿config,SGM_speedup_all,SGM_speedup_hard,faster_than_base,slower_than_base
+ladder-inc+o+ref,2.4266310876713546,2.6200003727100816,31,12
+cpsat,2.473174179382854,2.0987364977745275,43,0
+mip-cplex,1.0,1.0,0,0
